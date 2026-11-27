@@ -1,4 +1,4 @@
-## [349] - 2026-11-06
+## [351] - 2026-11-06
 
 - `CoolSeedBackup` back the wallet up to a CoolSeed backup card and restore it from one (CW-29467). The interface follows cool-seed-se `docs/backup-card-spec.md`. The data is a TLV list with `BackupController`'s type numbers (`01` seed, `05` Cardano seed) cut into segments, each encrypted with `EcdhUtil` for the other card. The card number in `84B0` is format-checked and not stored.
   - `84B0` (backend, C-MAC): CoolSeed public key (65) ‖ card number length (1, 1-16) ‖ card number (ASCII). A malformed key or length returns `6941`. It is the key to export to, and during a restore (after `84B4`) the key every segment must come from. A new key drops the export or import in progress.
@@ -13,7 +13,7 @@
 - `ErrorMessage` add `6930`-`6931` (secure channel without C-MAC / R-MAC) and `6940`-`6949` (CoolSeed backup errors).
 - Build: compile against the GlobalPlatform API 2.3.0 (`gp230.jar`, `globalplatform.exp`), which `scripts/setup-libs.sh` now extracts. The simulator uses a stub secure channel that never authenticates.
 
-## [350] - 2026-12-17
+## [350] - 2026-12-29
 
 - **BREAKING:** every encrypted exchange between the app and the card uses a key that exists for that exchange only, so a recorded exchange cannot be decrypted later with `KEY_SE_TRANS` or the app's pairing key. The SDK must pick the flow by card version (`getVersion` <= 349: old flow, >= 350: new flow). See `docs/ephemeral-key-exchange.md`. (CW-29850)
   - `Main` add `8058` (getEphemeralKey): takes a 16-byte challenge and returns `type(1) || one-time public key(65) || DER signature`. `KEY_SE_TRANS` signs `SHA-256("CW-EPH-1" || cardId || challenge || public key)`. The key decrypts one `8010` or `802A`: it is erased as soon as a decryption is attempted, whether that succeeds or not. A command rejected before decryption leaves the key in place.
