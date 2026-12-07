@@ -72,10 +72,4 @@ public class WorkCenter {
 		workOffset[(short) (index)] -= length;
 	}
 
-	public static void checkAPDUEmpty() {
-		if (workOffset[0] > 0) {
-			ISOException.throwIt(ErrorMessage.WORKSPACE_APDU_NOT_EMPTY);
-		}
-	}
-
 }
