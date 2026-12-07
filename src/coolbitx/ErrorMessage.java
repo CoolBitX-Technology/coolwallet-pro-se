@@ -24,7 +24,7 @@ package coolbitx;
  * CryptoError (6D0x, 6D2x, 6D4x), so they do not depend on this class.
  *
  * Main.process() maps an uncaught CryptoException to 0x6F00 | reason, so
- * 0x6F01-0x6F0F are taken by CryptoException reasons (RlpDecoder uses 6).
+ * 0x6F01-0x6F0F are taken by CryptoException reasons.
  */
 public class ErrorMessage {
 
