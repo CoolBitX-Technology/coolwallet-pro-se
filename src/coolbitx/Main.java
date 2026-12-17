@@ -184,8 +184,8 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					break;
 				case (byte) 0x10:// register
 					if (buf[(short) (ISO7816.OFFSET_P1)] == 1) {
-						dataLength = EcdhUtil.decrypt(buf, dataOffset, dataLength, buf, dataOffset,
-								KeyStore.getPrivKey(KeyStore.KEY_SE_TRANS));
+						dataLength = decryptWithOneTimeKey(buf, dataOffset, dataLength, buf,
+								dataOffset);
 					}
 					if (dataLength != 99) {
 						ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
@@ -287,9 +287,9 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					CardInfo.checkWalletStatusNotEqual(Common.WALLET_CREATED);
 					Check.verifyCommand(buf, (short) 0, dataOffset, dataLength);
 					dataLength -= 92;
-					dataLength = EcdhUtil.decrypt(buf, dataOffset, dataLength, destBuf, destOffset,
-							KeyStore.getPrivKey(KeyStore.KEY_SE_TRANS));// decrypt
-																		// seed
+					// decrypt seed
+					dataLength = decryptWithOneTimeKey(buf, dataOffset, dataLength, destBuf,
+							destOffset);
 
 					KeyManager.setSeed(destBuf, destOffset, dataLength);
 					CardInfo.setWalletStatus(Common.WALLET_CREATED);
@@ -735,6 +735,39 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 		apdu.setOutgoing();
 		apdu.setOutgoingLength(resultLength);
 		apdu.sendBytesLong(destBuf, destOffset, resultLength);
+	}
+
+	/*
+	 * Decrypts an ECIES payload with the one-time key from 8058. The key is
+	 * good for one attempt: it is cleared whether the decryption succeeds or
+	 * not, so a recorded payload cannot be decrypted later.
+	 */
+	private short decryptWithOneTimeKey(byte[] buf, short offset, short length, byte[] destBuf,
+			short destOffset) {
+		if (oneTimeKey[ONE_TIME_KEY_READY] != 1) {
+			ISOException.throwIt(ErrorMessage.ONE_TIME_KEY_NOT_READY);
+		}
+		oneTimeKey[ONE_TIME_KEY_READY] = 0;
+		short resultLength = 0;
+		try {
+			resultLength = EcdhUtil.decrypt(buf, offset, length, destBuf, destOffset,
+					KeyUtil.getPrivKey(oneTimeKey, Common.OFFSET_ZERO));
+		} catch (ISOException e) {
+			clearOneTimeKey();
+			ISOException.throwIt(e.getReason());
+		} catch (CryptoException e) {
+			clearOneTimeKey();
+			CryptoException.throwIt(e.getReason());
+		}
+		clearOneTimeKey();
+		return resultLength;
+	}
+
+	private void clearOneTimeKey() {
+		Util.arrayFillNonAtomic(oneTimeKey, Common.OFFSET_ZERO, (short) oneTimeKey.length,
+				(byte) 0);
+		// KeyUtil's key object still holds the private key: overwrite it.
+		KeyUtil.getPrivKey(Secp256k1.B, Common.OFFSET_ZERO);
 	}
 
 	public final void uninstall() {
