@@ -59,6 +59,8 @@ public class ErrorMessage {
 	// ------------ 0x695x One-time key exchange (0x693x, 0x694x are reserved)
 	/* No one-time key is ready: call 8058 before the encrypted command. */
 	public static final short ONE_TIME_KEY_NOT_READY = 0x6950;
+	/* Register (8010) was sent in plaintext (P1 other than 1). */
+	public static final short REGISTER_PLAINTEXT_REJECTED = 0x6952;
 
 	// ================ 0x6A ScriptInterpreter ================
 
