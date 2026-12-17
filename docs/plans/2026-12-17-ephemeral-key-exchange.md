@@ -31,7 +31,7 @@ This is an interim step. It gives forward secrecy only. Authenticating the card 
 - [x] `8088` is disabled on Pro (returns `6D00`, as `808A` already does).
 - [x] `EcdhUtil.decrypt` validates the ciphertext length, so a malformed payload returns `6700` instead of an uncaught exception (port of the lite-se check).
 - [x] `host-sim/McuLayer` stops saving and replaying the `8010` body.
-- [ ] Protocol note for the SDK team, CHANGELOG entry, firmware version bump.
+- [x] Protocol note for the SDK team, CHANGELOG entry, firmware version bump.
 
 ### Out of scope (explicit)
 
@@ -180,7 +180,7 @@ One PR. The change is about 320 lines, over the usual 200-line target, but the p
   - [x] `feat(main): disable 8088 on Pro`
   - [x] `chore(host-sim): stop replaying the register command`
   - [x] `docs: describe the one-time key exchange for the SDK`
-  - [ ] `chore(release): bump firmware version for the one-time key exchange`
+  - [x] `chore(release): bump firmware version for the one-time key exchange`
 
 ## 8. Testing strategy
 
