@@ -179,7 +179,7 @@ One PR. The change is about 320 lines, over the usual 200-line target, but the p
   - [x] `feat(main): encrypt replies to the app's one-time key` (getPairPwd and readAccountExtendedKey in one commit: they share the two helpers)
   - [x] `feat(main): disable 8088 on Pro`
   - [x] `chore(host-sim): stop replaying the register command`
-  - [ ] `docs: describe the one-time key exchange for the SDK`
+  - [x] `docs: describe the one-time key exchange for the SDK`
   - [ ] `chore(release): bump firmware version for the one-time key exchange`
 
 ## 8. Testing strategy
