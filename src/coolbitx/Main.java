@@ -553,25 +553,28 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					}
 					resultLength = 1;
 					break;
-				case (byte) 0x88: {
-					// backup data to backup card
-					short cardIdOffset = dataOffset;
-					short cardIdLength = Util.makeShort(buf[cardIdOffset++], buf[cardIdOffset++]);
-					Check.verifyCommand(buf, (short) 0, dataOffset, dataLength);
-					byte[] backCardPublicKey = WorkCenter.getWorkspaceArray(WorkCenter.WORK);
-					short backCardPublicKeyOffset =
-							WorkCenter.getWorkspaceOffset(Common.LENGTH_PUBLICKEY);
-					UniqueImplement.deriveBackupCardKey(buf, cardIdOffset, cardIdLength,
-							backCardPublicKey, backCardPublicKeyOffset);
-					buf = longBuf;
-					Util.arrayFillNonAtomic(longBuf, Common.OFFSET_ZERO, (short) longBuf.length,
-							(byte) 0);
-					resultLength = BackupController.backup(destBuf, destOffset);
-					resultLength = EcdhUtil.encrypt(destBuf, destOffset, resultLength,
-							backCardPublicKey, backCardPublicKeyOffset, destBuf, destOffset);
-					WorkCenter.release(WorkCenter.WORK, Common.LENGTH_PUBLICKEY);
-					break;
-				}
+				// Disabled: the backup went out on the app's signature alone, encrypted to a backup
+				// card key that is derived from the card id and a constant in this applet. It now
+				// returns SW_INS_NOT_SUPPORTED; the CoolSeed backup replaces it.
+				// case (byte) 0x88: {
+				// 	// backup data to backup card
+				// 	short cardIdOffset = dataOffset;
+				// 	short cardIdLength = Util.makeShort(buf[cardIdOffset++], buf[cardIdOffset++]);
+				// 	Check.verifyCommand(buf, (short) 0, dataOffset, dataLength);
+				// 	byte[] backCardPublicKey = WorkCenter.getWorkspaceArray(WorkCenter.WORK);
+				// 	short backCardPublicKeyOffset =
+				// 			WorkCenter.getWorkspaceOffset(Common.LENGTH_PUBLICKEY);
+				// 	UniqueImplement.deriveBackupCardKey(buf, cardIdOffset, cardIdLength,
+				// 			backCardPublicKey, backCardPublicKeyOffset);
+				// 	buf = longBuf;
+				// 	Util.arrayFillNonAtomic(longBuf, Common.OFFSET_ZERO, (short) longBuf.length,
+				// 			(byte) 0);
+				// 	resultLength = BackupController.backup(destBuf, destOffset);
+				// 	resultLength = EcdhUtil.encrypt(destBuf, destOffset, resultLength,
+				// 			backCardPublicKey, backCardPublicKeyOffset, destBuf, destOffset);
+				// 	WorkCenter.release(WorkCenter.WORK, Common.LENGTH_PUBLICKEY);
+				// 	break;
+				// }
 				// Disabled: recovering from a main card is the backup card's command. A Pro card never
 				// sets KEY_SE_BACKUP, so it cannot decrypt the data; it now returns
 				// SW_INS_NOT_SUPPORTED.
