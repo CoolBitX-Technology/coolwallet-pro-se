@@ -27,7 +27,7 @@ This is an interim step. It gives forward secrecy only. Authenticating the card 
 - [x] New command `8058` (getEphemeralKey): the card generates a one-time key pair in RAM and returns the public key signed with `KEY_SE_TRANS`.
 - [x] `8010` register and `802A` setSeed decrypt with the one-time private key instead of `KEY_SE_TRANS`.
 - [x] `8010` with P1=0 (plaintext register) is rejected.
-- [ ] `801A` getPairPwd and `8098` readAccountExtendedKey encrypt the reply to a one-time public key supplied by the App in a signed request, instead of the App's pairing key.
+- [x] `801A` getPairPwd and `8098` readAccountExtendedKey encrypt the reply to a one-time public key supplied by the App in a signed request, instead of the App's pairing key.
 - [ ] `8088` is disabled on Pro (returns `6D00`, as `808A` already does).
 - [x] `EcdhUtil.decrypt` validates the ciphertext length, so a malformed payload returns `6700` instead of an uncaught exception (port of the lite-se check).
 - [ ] `host-sim/McuLayer` stops saving and replaying the `8010` body.
@@ -176,8 +176,7 @@ One PR. The change is about 320 lines, over the usual 200-line target, but the p
   - [x] `feat(main): add 8058 to issue a signed one-time key`
   - [x] `feat(main): decrypt register and setSeed with the one-time key`
   - [x] `feat(main): reject plaintext register`
-  - [ ] `feat(main): encrypt getPairPwd to the app's one-time key`
-  - [ ] `feat(main): encrypt readAccountExtendedKey to the app's one-time key`
+  - [x] `feat(main): encrypt replies to the app's one-time key` (getPairPwd and readAccountExtendedKey in one commit: they share the two helpers)
   - [ ] `feat(main): disable 8088 on Pro`
   - [ ] `chore(host-sim): stop replaying the register command`
   - [ ] `docs: describe the one-time key exchange for the SDK`
