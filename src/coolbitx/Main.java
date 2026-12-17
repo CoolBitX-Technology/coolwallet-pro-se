@@ -183,10 +183,12 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					FlowCounter.checkValue((short) 2);
 					break;
 				case (byte) 0x10:// register
-					if (buf[(short) (ISO7816.OFFSET_P1)] == 1) {
-						dataLength = decryptWithOneTimeKey(buf, dataOffset, dataLength, buf,
-								dataOffset);
+					// Only the encrypted form (P1=1) is accepted.
+					if (buf[(short) (ISO7816.OFFSET_P1)] != 1) {
+						ISOException.throwIt(ErrorMessage.REGISTER_PLAINTEXT_REJECTED);
 					}
+					dataLength = decryptWithOneTimeKey(buf, dataOffset, dataLength, buf,
+							dataOffset);
 					if (dataLength != 99) {
 						ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
 					}
