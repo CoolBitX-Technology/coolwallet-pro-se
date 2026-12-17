@@ -35,6 +35,8 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 	// One-time private key issued by 8058 (32B) followed by a "ready" byte.
 	// It decrypts one 8010 or 802A and is then cleared.
 	private byte[] oneTimeKey;
+	// One-time public key of the app from 802C: 8098 encrypts its reply to it.
+	private byte[] appOneTimeKey;
 	private static final short ONE_TIME_KEY_READY = Common.LENGTH_PRIVATEKEY;
 	private static final short LENGTH_CHALLENGE = 16;
 	// Version of what is signed over the one-time public key, and of who
@@ -85,6 +87,8 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 		nonce = JCSystem.makeTransientByteArray(Common.LENGTH_NONCE, JCSystem.CLEAR_ON_DESELECT);
 		signAesKey = JCSystem.makeTransientByteArray((short) 32, JCSystem.CLEAR_ON_DESELECT);
 		oneTimeKey = JCSystem.makeTransientByteArray((short) (Common.LENGTH_PRIVATEKEY + 1),
+				JCSystem.CLEAR_ON_DESELECT);
+		appOneTimeKey = JCSystem.makeTransientByteArray(Common.LENGTH_PUBLICKEY,
 				JCSystem.CLEAR_ON_DESELECT);
 		path = new byte[102];
 		WorkCenter.init();
@@ -219,18 +223,15 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					break;
 				case (byte) 0x1A:// getPairPwd
 				{
+					// data = app one-time public key(65B) || appId || signature
 					Check.verifyCommand(buf, (short) 0, dataOffset, dataLength);
 					dataLength -= 92;
+					checkAppOneTimeKey(buf, dataOffset, dataLength);
 					processLength = DeviceManager.getPassword(destBuf, destOffset);
-					byte[] appPublicKey = WorkCenter.getWorkspaceArray(WorkCenter.WORK);
-					short appPublicKeyOffset =
-							WorkCenter.getWorkspaceOffset(Common.LENGTH_PUBLICKEY);
-					DeviceManager.getAppPublicKeyAsByteArray(appPublicKey, appPublicKeyOffset);
-
-					resultLength = EcdhUtil.encrypt(destBuf, destOffset, processLength,
-							appPublicKey, appPublicKeyOffset, destBuf, destOffset);
-
-					WorkCenter.release(WorkCenter.WORK, Common.LENGTH_PUBLICKEY);
+					// The reply is encrypted to the key in the signed request,
+					// not to the app's pairing key.
+					resultLength = encryptToAppOneTimeKey(destBuf, destOffset, processLength, buf,
+							dataOffset, destBuf, destOffset);
 					break;
 				}
 				case (byte) 0x1C: {
@@ -298,8 +299,14 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					break;
 				case (byte) 0x2C:// authGetAccountExtendedKey
 					CardInfo.checkWalletStatusEqual(Common.WALLET_CREATED);
+					// data = app one-time public key(65B) || appId || signature
 					Check.verifyCommand(buf, (short) 0, dataOffset, dataLength);
 					dataLength -= 92;
+					checkAppOneTimeKey(buf, dataOffset, dataLength);
+					// 8098 encrypts to this key for as long as the authorization
+					// lasts (until the applet is deselected or the next 802C).
+					Util.arrayCopyNonAtomic(buf, dataOffset, appOneTimeKey, Common.OFFSET_ZERO,
+							Common.LENGTH_PUBLICKEY);
 					CardInfo.set(CardInfo.AUTH_GET_KEY, true);
 					break;
 				case (byte) 0x98:// readAccountExtendedKey
@@ -309,15 +316,9 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					}
 					processLength = KeyManager.getDerivedPublicKeyByPath(buf, dataOffset,
 							dataLength, true, buf, dataOffset);
-					byte[] appPublicKey = WorkCenter.getWorkspaceArray(WorkCenter.WORK);
-					short appPublicKeyOffset =
-							WorkCenter.getWorkspaceOffset(Common.LENGTH_PUBLICKEY);
-					DeviceManager.getAppPublicKeyAsByteArray(appPublicKey, appPublicKeyOffset);
-
-					// encrypt account extended public key to buf
-					resultLength = EcdhUtil.encrypt(buf, dataOffset, processLength, appPublicKey,
-							appPublicKeyOffset, destBuf, destOffset);
-					WorkCenter.release(WorkCenter.WORK, Common.LENGTH_PUBLICKEY);
+					// encrypt account extended public key to the key from 802C
+					resultLength = encryptToAppOneTimeKey(buf, dataOffset, processLength,
+							appOneTimeKey, Common.OFFSET_ZERO, destBuf, destOffset);
 					break;
 				}
 				case (byte) 0x30:// clearTx
@@ -772,6 +773,33 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 		KeyUtil.getPrivKey(Secp256k1.B, Common.OFFSET_ZERO);
 	}
 
+	/*
+	 * A reply is encrypted to a one-time public key that the app puts in its
+	 * signed request, so a recorded reply cannot be decrypted with the app's
+	 * pairing key.
+	 */
+	private static void checkAppOneTimeKey(byte[] buf, short offset, short length) {
+		if (length != Common.LENGTH_PUBLICKEY) {
+			ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
+		}
+		if (buf[offset] != (byte) 0x04) {
+			ISOException.throwIt(ErrorMessage.APP_ONE_TIME_KEY_INVALID);
+		}
+	}
+
+	private static short encryptToAppOneTimeKey(byte[] buf, short offset, short length,
+			byte[] key, short keyOffset, byte[] destBuf, short destOffset) {
+		short resultLength = 0;
+		try {
+			resultLength =
+					EcdhUtil.encrypt(buf, offset, length, key, keyOffset, destBuf, destOffset);
+		} catch (CryptoException e) {
+			// The key agreement rejects a point that is not on the curve.
+			ISOException.throwIt(ErrorMessage.APP_ONE_TIME_KEY_INVALID);
+		}
+		return resultLength;
+	}
+
 	public final void uninstall() {
 		// Ed25519.uninit();
 		ScriptInterpreter.uninit();
@@ -801,6 +829,7 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 		nonce = null;
 		signAesKey = null;
 		oneTimeKey = null;
+		appOneTimeKey = null;
 		path = null;
 		storeAppAid = null;
 		storeInterface = null;
