@@ -56,6 +56,10 @@ public class ErrorMessage {
 	/* Backup data contains an unknown key type. */
 	public static final short BACKUP_UNKNOWN_KEY_TYPE = 0x6920;
 
+	// ------------ 0x695x One-time key exchange (0x693x, 0x694x are reserved)
+	/* No one-time key is ready: call 8058 before the encrypted command. */
+	public static final short ONE_TIME_KEY_NOT_READY = 0x6950;
+
 	// ================ 0x6A ScriptInterpreter ================
 
 	// ------------ 0x6A0x Script loading / header / command
