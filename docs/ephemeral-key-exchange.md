@@ -1,18 +1,18 @@
-# One-time key exchange (firmware 351 and later)
+# One-time key exchange (firmware 350 and later)
 
-This note is for SDK developers. It describes how the encrypted commands between the app and a CoolWallet Pro card change in firmware 351, and what the SDK must do to support both old and new cards.
+This note is for SDK developers. It describes how the encrypted commands between the app and a CoolWallet Pro card change in firmware 350, and what the SDK must do to support both old and new cards.
 
 ## Why
 
 Up to firmware 349, everything the app encrypts for the card (pairing data, the seed) is encrypted to one fixed card key, `KEY_SE_TRANS`, and everything the card encrypts for the app is encrypted to the app's pairing key. Anyone who later obtains one of those keys can decrypt every exchange they recorded.
 
-From 351, each exchange is encrypted to a key that exists for that exchange only. A recorded exchange cannot be decrypted afterwards, whichever long-lived key leaks.
+From 350, each exchange is encrypted to a key that exists for that exchange only. A recorded exchange cannot be decrypted afterwards, whichever long-lived key leaks.
 
 `KEY_SE_TRANS` is still used, but only to sign the card's one-time key. This is an interim measure: it does not prove that the card is genuine to someone who already holds `KEY_SE_TRANS`. Card authentication with a different key will follow in a later version.
 
 ## Summary of changes
 
-| Command | Up to 349 | From 351 |
+| Command | Up to 349 | From 350 |
 | --- | --- | --- |
 | `8058` getEphemeralKey | does not exist (`6D00`) | new: returns a signed one-time public key |
 | `8010` register | P1=0 plaintext, or P1=1 encrypted to `KEY_SE_TRANS` | P1=1 only, encrypted to the key from `8058` |
@@ -93,14 +93,14 @@ The card keeps the key and encrypts every following `8098` reply to it, until th
 | `6952` | Register was sent with P1 other than 1 | Use the encrypted form. |
 | `6984` | The payload was not encrypted to the current one-time key (MAC mismatch). Unchanged from earlier firmware. | The one-time key is spent: call `8058` again. |
 | `6700` | Wrong length: challenge is not 16 bytes, app key is not 65 bytes, or the ciphertext length is invalid | |
-| `6D00` | Command does not exist | `8058` on firmware 349 or earlier; `8088` on 351 or later. |
+| `6D00` | Command does not exist | `8058` on firmware 349 or earlier; `8088` on 350 or later. |
 
 
 ## Supporting old and new cards
 
 New firmware rejects the old formats, and old firmware does not know the new ones, so the SDK chooses by card version:
 
-- `getVersion` (`8052`) ≥ 351: use the flow in this note.
+- `getVersion` (`8052`) ≥ 350: use the flow in this note.
 - `getVersion` ≤ 349: use the existing flow.
 
 ### Downgrade risk
@@ -109,5 +109,5 @@ The version comes back unauthenticated. Someone who controls the link between th
 
 Recommended handling in the SDK or app:
 
-- Remember, per card id, the highest version seen. If a card that was at 351 or later reports a lower version, refuse and warn the user.
-- Treat the old flow as a fallback that is removed once the supported firmware floor reaches 351.
+- Remember, per card id, the highest version seen. If a card that was at 350 or later reports a lower version, refuse and warn the user.
+- Treat the old flow as a fallback that is removed once the supported firmware floor reaches 350.

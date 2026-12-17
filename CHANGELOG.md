@@ -1,6 +1,6 @@
-## [351] - 2026-12-17
+## [350] - 2026-12-17
 
-- **BREAKING:** every encrypted exchange between the app and the card uses a key that exists for that exchange only, so a recorded exchange cannot be decrypted later with `KEY_SE_TRANS` or the app's pairing key. The SDK must pick the flow by card version (`getVersion` <= 349: old flow, >= 351: new flow). See `docs/ephemeral-key-exchange.md`. (CW-29850)
+- **BREAKING:** every encrypted exchange between the app and the card uses a key that exists for that exchange only, so a recorded exchange cannot be decrypted later with `KEY_SE_TRANS` or the app's pairing key. The SDK must pick the flow by card version (`getVersion` <= 349: old flow, >= 350: new flow). See `docs/ephemeral-key-exchange.md`. (CW-29850)
   - `Main` add `8058` (getEphemeralKey): takes a 16-byte challenge and returns `type(1) || one-time public key(65) || DER signature`. `KEY_SE_TRANS` signs `SHA-256("CW-EPH-1" || cardId || challenge || public key)`. The key decrypts one `8010` or `802A` and is then erased, whether the command succeeds or not.
   - `Main` `8010` (register) and `802A` (setSeed) decrypt with the key from `8058` instead of `KEY_SE_TRANS`.
   - `Main` `8010` with P1 other than 1 (plaintext register) is rejected with `6952`.

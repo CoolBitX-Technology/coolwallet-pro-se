@@ -199,7 +199,7 @@ One PR. The change is about 320 lines, over the usual 200-line target, but the p
 
 ## 9. Risks & open questions
 
-- **Assumption**: the firmware version is 351 (349 is on `main`, 350 is CW-29467). If CW-29467 merges first or the numbering changes, only the constant and CHANGELOG heading change.
+- **Decided (2026-12-17)**: the firmware version is 350. CW-29467 (backup card) was on 350 but is postponed and takes a later number; its branch must be renumbered when it is rebased.
 - **Assumption**: the App can produce a 16-byte challenge and verify an ECDSA signature against the SE_TRANS public key it derives today. If the SDK does not hold that key, `type 0x01` cannot be checked and the note must say how the App obtains it.
 - **Risk**: any uncaught exception on this hardware has been seen to leave the applet unusable. Mitigation: validate lengths and curve points before use, and run the malformed-input cases on the simulator before any card install.
 - **Risk**: merge conflicts with CW-29467 in `Main.java`, `ErrorMessage.java` and `CHANGELOG.md`. Mitigation: disjoint INS (`58`) and error ranges (`6950`-`6952`); whichever merges second rebases.
