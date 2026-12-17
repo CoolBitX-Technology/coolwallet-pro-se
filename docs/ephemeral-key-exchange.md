@@ -91,10 +91,10 @@ The card keeps the key and encrypts every following `8098` reply to it, until th
 | `6950` | No one-time key is ready | Call `8058`, then repeat the command. Also returned when a payload built for firmware 349 or earlier is sent. |
 | `6951` | The app's one-time public key is not a valid uncompressed point | Bug in the SDK: regenerate the key pair. |
 | `6952` | Register was sent with P1 other than 1 | Use the encrypted form. |
+| `6984` | The payload was not encrypted to the current one-time key (MAC mismatch). Unchanged from earlier firmware. | The one-time key is spent: call `8058` again. |
 | `6700` | Wrong length: challenge is not 16 bytes, app key is not 65 bytes, or the ciphertext length is invalid | |
 | `6D00` | Command does not exist | `8058` on firmware 349 or earlier; `8088` on 351 or later. |
 
-A payload that was encrypted to the wrong key fails the MAC check with the same status word as before.
 
 ## Supporting old and new cards
 

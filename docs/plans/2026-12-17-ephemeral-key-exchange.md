@@ -210,8 +210,8 @@ One PR. The change is about 320 lines, over the usual 200-line target, but the p
 ## 10. Done criteria
 
 - [ ] PR 1 merged
-- [ ] coolwallet3-se-test passes against the simulator with the new flow, including the new negative cases
-- [ ] Legacy `8010`, `802A` and `8088` are rejected with the codes above
+- [x] coolwallet3-se-test passes against the simulator with the new flow, including the new negative cases
+- [x] Legacy `8010`, `802A` and `8088` are rejected with the codes above
 - [ ] The forward-secrecy test fails to decrypt a recorded `802A` with `KEY_SE_TRANS`
 - [ ] Register, setSeed and signing verified on a physical card
 - [ ] `docs/ephemeral-key-exchange.md` reviewed by the SDK owner
