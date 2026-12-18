@@ -28,7 +28,7 @@
 
 	<!-- Host-side simulator / crypto libraries -->
 	<classpathentry kind="lib" path="../lib/jcardsim-3.0.5-20230313.131323-6.jar"/>
-	<classpathentry kind="lib" path="../local_lib/javacard-libs/bcprov-jdk15on-1.70.jar"/>
+	<classpathentry kind="lib" path="../lib/bcprov-jdk15on-1.70.jar"/>
 
 	<!-- Output folder -->
 	<classpathentry kind="output" path="bin-sim"/>
