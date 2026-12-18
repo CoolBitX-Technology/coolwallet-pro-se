@@ -1,0 +1,20 @@
+# NXP / JCOP libraries: never in an image or a build context
+local_lib/
+
+# Not needed to build the simulator
+**/.git
+.github/
+.claude/
+.gradle/
+.settings/
+.vscode/
+build/
+docs/
+gp.jar
+*.env
+
+# Build output: the image compiles its own
+bin/
+bin-*/
+host-sim/bin/
+host-sim/bin-sim/

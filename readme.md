@@ -239,6 +239,18 @@ Produces two CAP packages:
 
 > **Note:** `scripts/build.sh` (also run by `scripts/run-web-server.sh`) wipes `bin/`, including the CAP files. Re-run `scripts/cap-build.sh` before installing if you have built or started the simulator since. The install scripts abort before touching the card if the CAP is missing.
 
+#### Simulator Docker image
+
+The simulator is also published as a Docker image, for tests that need a card without hardware (e.g. the coolwallet-sdk CI):
+
+```bash
+git submodule update --init
+docker build -t jcvm .
+docker run -d -p 9527:9527 jcvm
+```
+
+The image contains the compiled applet, the simulator and the two jars in `lib/`; `.dockerignore` keeps `local_lib/` out of the build. `.github/workflows/build_and_push.yml` builds it when a pull request is merged into `main` and pushes it as `coolwallet/jcvm`, tagged `<firmware version>.<build number>` and `latest`.
+
 #### Step 5: Install onto a Physical Card
 
 Both scripts use GlobalPlatformPro (`gp.jar`) with its default test key. The main package depends on the SIO package, so on a fresh card install SIO first, then main.

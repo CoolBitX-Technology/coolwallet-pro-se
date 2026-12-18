@@ -1,7 +1,16 @@
 #!/bin/bash
 # Simple runner for SimHttpServer (jCardSim-backed, no real card) on port 9527
+#
+# Usage: run-web-server.sh [--build-only]
+#   --build-only  Compile the applet and the simulator, then exit without
+#                 starting the server (used by the Dockerfile).
 
 set -e
+
+BUILD_ONLY=false
+for arg in "$@"; do
+  [ "$arg" = "--build-only" ] && BUILD_ONLY=true
+done
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SIM_SRC_DIR="$PROJECT_ROOT/host-sim"
@@ -40,6 +49,11 @@ echo "=== Compile host-sim sources (including SymmetricCipherImpl shadow) ==="
 # Also include src/coolbitx/sim/ — excluded from the JavaCard build but needed here
 SIM_SOURCES=$(find "$SIM_SRC_DIR" -name '*.java'; find "$PROJECT_ROOT/src/coolbitx/sim" -name '*.java')
 "$JAVAC8" -cp "$PROJECT_ROOT/bin:$JCARDSIM_JAR:$BC_JAR" -d "$SIM_BIN" $SIM_SOURCES
+
+if [ "$BUILD_ONLY" = true ]; then
+  echo "Simulator built (--build-only): not starting the server."
+  exit 0
+fi
 
 echo "=== Start HTTP server on port 9527 ==="
 echo "Try: curl http://localhost:9527/ping"
