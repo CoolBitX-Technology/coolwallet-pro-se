@@ -218,6 +218,8 @@ chmod +x scripts/run-web-server.sh
 scripts/run-web-server.sh
 ```
 
+The simulator builds from what is in version control only: the jars in `lib/` (jcardsim, which contains the JavaCard API, and BouncyCastle) and the stand-ins for the NXP JCOPx classes in `host-sim/`. It does not need `local_lib/`, so it can be built on a machine or CI runner that has no NXP libraries. Step 1 is only needed for building CAP files.
+
 This service allows you to send APDUs via HTTP POST to `http://localhost:9527/apdu`.
 Example:
 ```bash

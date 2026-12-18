@@ -7,10 +7,9 @@ PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SIM_SRC_DIR="$PROJECT_ROOT/host-sim"
 SIM_BIN="$PROJECT_ROOT/host-sim/bin"
 
-# Public, version-controlled libs (e.g. jcardsim) live under lib/
+# Everything the simulator needs is version-controlled under lib/ and
+# host-sim/; the NXP libraries in local_lib/ are not used.
 PUBLIC_LIB_DIR="$PROJECT_ROOT/lib"
-# Local, non-versioned JCOP / JavaCard libs live under local_lib/
-JC_LIB_DIR="$PROJECT_ROOT/local_lib/javacard-libs"
 
 # Verified working against JDK 8/11/17 — jcardsim/SimHttpServer has no
 # actual Java 8 requirement, so any JDK on JAVA_HOME/PATH works.
@@ -22,27 +21,12 @@ else
   JAVA8="java"
 fi
 
-# Locate jcardsim jar:
-# 1) Prefer committed jar under lib/jcardsim-*.jar
-# 2) Fallback to legacy location under local_lib/javacard-libs/jcardsim-*.jar
 JCARDSIM_JAR="$(ls "$PUBLIC_LIB_DIR"/jcardsim-*.jar 2>/dev/null | head -1 || true)"
-if [ -z "$JCARDSIM_JAR" ]; then
-  JCARDSIM_JAR="$(ls "$JC_LIB_DIR"/jcardsim-*.jar 2>/dev/null | head -1 || true)"
-fi
-# Locate BouncyCastle provider jar (for host-side crypto)
-BC_JAR="$JC_LIB_DIR/bcprov-jdk15on-1.70.jar"
+# BouncyCastle provider jar (for host-side crypto)
+BC_JAR="$PUBLIC_LIB_DIR/bcprov-jdk15on-1.70.jar"
 
-if [ -z "$JCARDSIM_JAR" ] || [ ! -f "$JCARDSIM_JAR" ]; then
-  echo "ERROR: jCardSim jar not found in $JC_LIB_DIR."
-  echo "Please place jcardsim-*.jar under:"
-  echo "  $JC_LIB_DIR/"
-  exit 1
-fi
-
-if [ ! -f "$BC_JAR" ]; then
-  echo "ERROR: BouncyCastle jar not found: $BC_JAR"
-  echo "If you are using Gradle, you can generate it with:"
-  echo "  ./gradlew copyHostLibs"
+if [ -z "$JCARDSIM_JAR" ] || [ ! -f "$BC_JAR" ]; then
+  echo "ERROR: jcardsim-*.jar or bcprov-jdk15on-1.70.jar not found in $PUBLIC_LIB_DIR."
   exit 1
 fi
 
