@@ -7,6 +7,9 @@
   - `Main` `801A` (getPairPwd) and `802C` (authGetAccountExtendedKey) take a one-time public key of the app as their signed payload. The replies of `801A` and `8098` (readAccountExtendedKey) are encrypted to it instead of the app's pairing key.
   - `Main` disable `8088` (backup to a backup card): the backup went out on the app's signature alone. It now returns `6D00`.
   - `ErrorMessage` add `6950` (no one-time key is ready), `6951` (the app's one-time public key is invalid), `6952` (plaintext register rejected).
+- `DeviceManager` `801A` (getPairPwd) no longer uses up EEPROM on every call: `PinCode.update` allocated a new array for its copy of the password each time, and the card has no garbage collection. The array is now reused when the length is unchanged.
+- `DeviceManager` `PinCode.update` writes the PIN and its copy (read by the backup) in one transaction, so a power loss between the two cannot leave the backup with a stale password.
+- `DeviceManager.getPassword` reads the new password back from the workspace offset it was written to, instead of offset 0, and releases the workspace afterwards. No change in behaviour: the offset was always 0.
 - `EcdhUtil.decrypt` rejects a ciphertext that is shorter than one block, longer than 640 bytes or not a multiple of 16 bytes with `6700`, before any key agreement.
 - `host-sim` no longer saves and replays the register command at startup: pair again after starting the simulator.
 - Remove code that was never called: `RlpDecoder`, `MathUtil.and` / `rotl`, `WorkCenter.checkAPDUEmpty`, `NonceUtil.INDEX_MAX` / `INDEX_MIN`, the SHA-512/224 branch of `Sha2`, and the unused rows of `Blake2b.SIGMA`. The CAP load file is about 0.9 KB smaller before the changes above.

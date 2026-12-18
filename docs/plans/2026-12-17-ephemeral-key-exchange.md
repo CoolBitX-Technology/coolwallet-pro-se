@@ -32,6 +32,7 @@ This is an interim step. It gives forward secrecy only. Authenticating the card 
 - [x] `EcdhUtil.decrypt` validates the ciphertext length, so a malformed payload returns `6700` instead of an uncaught exception (port of the lite-se check).
 - [x] `host-sim/McuLayer` stops saving and replaying the `8010` body.
 - [x] Protocol note for the SDK team, CHANGELOG entry, firmware version bump.
+- [x] Two `DeviceManager` fixes for `801A` getPairPwd that are unrelated to the key exchange but ship in the same firmware version (350): `PinCode.update` no longer allocates a new array on every call and writes the PIN and its copy in one transaction; `getPassword` reads from its workspace offset and releases it. Taken from the closed CW-21301 branch (PR #45), where they were never merged.
 
 ### Out of scope (explicit)
 
@@ -227,3 +228,4 @@ One PR. The change is about 320 lines, over the usual 200-line target, but the p
 - 2026-12-17 — The MCU does not filter INS values and does not replay `8010`; plaintext `8010` P1=0 is rejected.
 - 2026-12-17 — Scope is `8010`, `802A`, `801A`, `8098`, plus disabling `8088`.
 - 2026-12-17 — One PR instead of three — the parts cannot be released separately because the SDK switches on one firmware version.
+- 2026-12-18 — Firmware version is 350 (CW-29467 is postponed and takes a later number). The two `801A` pairing password fixes from CW-21301 are included in this PR instead of a separate one, so that 350 is one version bump and one CHANGELOG section in the history.
