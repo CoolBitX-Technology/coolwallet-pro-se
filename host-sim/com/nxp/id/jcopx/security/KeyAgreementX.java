@@ -34,7 +34,10 @@ public class KeyAgreementX extends KeyAgreement {
     }
 
     // --- 3. Factory Method ---
-    public static KeyAgreementX getInstance(byte algorithm, boolean externalAccess)
+    // Returns KeyAgreement, as the JCOPx API declares it, so the applet
+    // compiles to the same call whether it is built against the NXP library
+    // or against this stand-in.
+    public static KeyAgreement getInstance(byte algorithm, boolean externalAccess)
             throws CryptoException {
 
         if (isPlainXY(algorithm) || algorithm == ALG_EC_SVDP_DH_PLAIN) {
