@@ -265,8 +265,6 @@ public class ErrorMessage {
 	public static final short WORKSPACE_INVALID = 0x6F40;
 	/* Workspace offset requested before a workspace is assigned. */
 	public static final short WORKSPACE_NOT_ASSIGNED = 0x6F41;
-	/* APDU workspace is not released at the end of a command. */
-	public static final short WORKSPACE_APDU_NOT_EMPTY = 0x6F42;
 
 	// ------------ 0x6F5x Main
 	/* APDU data offset is neither short nor extended format. */

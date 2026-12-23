@@ -239,7 +239,7 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					processLength = DeviceManager.getPassword(destBuf, destOffset);
 					// The reply is encrypted to the key in the signed request,
 					// not to the app's pairing key.
-					resultLength = encryptToAppOneTimeKey(destBuf, destOffset, processLength, buf,
+					resultLength = EcdhUtil.encrypt(destBuf, destOffset, processLength, buf,
 							dataOffset, destBuf, destOffset);
 					break;
 				}
@@ -331,7 +331,7 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					processLength = KeyManager.getDerivedPublicKeyByPath(buf, dataOffset,
 							dataLength, true, buf, dataOffset);
 					// encrypt account extended public key to the key from 802C
-					resultLength = encryptToAppOneTimeKey(buf, dataOffset, processLength,
+					resultLength = EcdhUtil.encrypt(buf, dataOffset, processLength,
 							appOneTimeKey, Common.OFFSET_ZERO, destBuf, destOffset);
 					break;
 				}
@@ -812,19 +812,6 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 			ISOException.throwIt(ErrorMessage.APP_ONE_TIME_KEY_INVALID);
 		}
 		WorkCenter.release(WorkCenter.WORK, Common.LENGTH_PUBLICKEY);
-	}
-
-	private static short encryptToAppOneTimeKey(byte[] buf, short offset, short length,
-			byte[] key, short keyOffset, byte[] destBuf, short destOffset) {
-		short resultLength = 0;
-		try {
-			resultLength =
-					EcdhUtil.encrypt(buf, offset, length, key, keyOffset, destBuf, destOffset);
-		} catch (CryptoException e) {
-			// The key agreement rejects a point that is not on the curve.
-			ISOException.throwIt(ErrorMessage.APP_ONE_TIME_KEY_INVALID);
-		}
-		return resultLength;
 	}
 
 	public final void uninstall() {
