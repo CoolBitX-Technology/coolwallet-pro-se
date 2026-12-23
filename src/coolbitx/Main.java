@@ -39,6 +39,7 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 	private byte[] appOneTimeKey;
 	private static final short ONE_TIME_KEY_READY = Common.LENGTH_PRIVATEKEY;
 	private static final short LENGTH_CHALLENGE = 16;
+	private static final short LENGTH_WORKSPACE = 800;
 	// AES-CBC ciphertext lengths (PKCS#5 padding) of the register data (99B),
 	// of a seed (64B) and of a seed with the Cardano master key (160B).
 	private static final short LENGTH_REGISTER_CIPHER = 112;
@@ -757,15 +758,42 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 							destOffset, resultLength);
 					break;
 				case (byte) 0xE0: {
+					if (dataLength < 2) {
+						ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
+					}
 					short secretLength = Util.getShort(buf, dataOffset);
 					short requireShares = (short) (buf[ISO7816.OFFSET_P1] & 0x00ff);
 					short totalShares = (short) (buf[ISO7816.OFFSET_P2] & 0x00ff);
+					// The secret must be inside the received data, and the split
+					// must fit the 800-byte workspace: the padded secret, one
+					// padded secret per share and the per-byte share buffers.
+					if (secretLength < 0 || secretLength > (short) (dataLength - 2)) {
+						ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
+					}
+					if (requireShares < 1 || requireShares > totalShares) {
+						ISOException.throwIt(ISO7816.SW_INCORRECT_P1P2);
+					}
+					short paddedLength = (short) (((short) (secretLength / 16) + 1) * 16);
+					short room = (short) (LENGTH_WORKSPACE - paddedLength - requireShares);
+					if (room < 0 || totalShares > (short) (room / (short) (paddedLength + 2))) {
+						ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
+					}
 					resultLength = Shamir.separate(buf, (short) (dataOffset + 2), secretLength,
 							totalShares, requireShares, destBuf, destOffset);
 					break;
 				}
 				case (byte) 0xE2: {
 					short requireShares = (short) (buf[ISO7816.OFFSET_P1] & 0x00ff);
+					if (requireShares < 1) {
+						ISOException.throwIt(ISO7816.SW_INCORRECT_P1P2);
+					}
+					// data = requireShares shares of index(1B) || value, and the
+					// working copies must fit the 800-byte workspace.
+					short shareLength = (short) (dataLength / requireShares);
+					if ((short) (dataLength % requireShares) != 0 || shareLength < 2
+							|| dataLength > (short) (LENGTH_WORKSPACE - shareLength)) {
+						ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
+					}
 					resultLength = Shamir.derive(buf, dataOffset, dataLength, requireShares,
 							destBuf, destOffset);
 					break;
