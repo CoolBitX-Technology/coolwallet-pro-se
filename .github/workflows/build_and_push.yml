@@ -1,7 +1,7 @@
 # Builds the host simulator image and pushes it under the name the
 # coolwallet-jcvm repository used, so its users (e.g. the coolwallet-sdk CI)
 # keep pulling the same image. Tags: <firmware version>.<build number>, and
-# latest.
+# latest. Runs when a pull request that changes src/ is merged into main.
 name: Push simulator Docker image
 
 on:
@@ -9,6 +9,12 @@ on:
     types: [closed]
     branches:
       - main
+    # Only a pull request that changes the applet sources gets a new image.
+    # A change to the crypto submodule, host-sim, the Dockerfile or lib/ alone
+    # does not: a crypto update is expected to come with a version bump in
+    # src/coolbitx/Main.java.
+    paths:
+      - 'src/**'
 
 env:
   REGISTRY: asia-northeast1-docker.pkg.dev
