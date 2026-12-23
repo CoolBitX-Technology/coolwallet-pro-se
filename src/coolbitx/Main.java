@@ -510,18 +510,14 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 				case (byte) 0x6A:// updateIndexIdData
 					Check.verifyCommand(buf, (short) 0, dataOffset, dataLength);
 					dataLength -= 92;
-					if (buf[(short) (ISO7816.OFFSET_P1)] == 0) {
-						CardInfo.setIndexId(buf, dataOffset, (short) (4 * 3));
-					} else {
-						CardInfo.setIndexId(buf, dataOffset, (short) (buf[ISO7816.OFFSET_P1] * 3));
+					processLength = indexIdLength(buf[ISO7816.OFFSET_P1]);
+					if (dataLength < processLength) {
+						ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
 					}
+					CardInfo.setIndexId(buf, dataOffset, processLength);
 					break;
 				case (byte) 0x6C:// getIndexIdData
-					if (buf[(short) (ISO7816.OFFSET_P1)] == 0) {
-						resultLength = 4 * 3;
-					} else {
-						resultLength = (short) (buf[(short) (ISO7816.OFFSET_P1)] * 3);
-					}
+					resultLength = indexIdLength(buf[ISO7816.OFFSET_P1]);
 					CardInfo.getIndexId(destBuf, destOffset, resultLength);
 					break;
 				case (byte) 0x70:// delay
@@ -807,6 +803,22 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 			// Whatever is thrown, the key does not survive the attempt.
 			clearOneTimeKey();
 		}
+	}
+
+	/*
+	 * Byte length of the index id data selected by P1 (number of 3-byte
+	 * entries; 0 means the first 4). Rejects a count beyond the stored table.
+	 */
+	private static short indexIdLength(byte p1) {
+		short count = (short) (p1 & 0x00FF);
+		if (count == 0) {
+			count = 4;
+		}
+		short length = (short) (count * 3);
+		if (length > CardInfo.LENGTH_INDEX_ID) {
+			ISOException.throwIt(ISO7816.SW_INCORRECT_P1P2);
+		}
+		return length;
 	}
 
 	private void clearOneTimeKey() {
