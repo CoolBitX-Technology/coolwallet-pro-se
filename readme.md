@@ -249,7 +249,7 @@ docker build -t jcvm .
 docker run -d -p 9527:9527 jcvm
 ```
 
-The image contains the compiled applet, the simulator and the two jars in `lib/`; `.dockerignore` keeps `local_lib/` out of the build. `.github/workflows/build_and_push.yml` builds it when a pull request is merged into `main` and pushes it as `coolwallet/jcvm`, tagged `<firmware version>.<build number>` and `latest`.
+The image contains the compiled applet, the simulator and the two jars in `lib/`; `.dockerignore` keeps `local_lib/` out of the build. `.github/workflows/build_and_push.yml` builds it when a pull request that changes `src/` is merged into `main` and pushes it as `coolwallet/jcvm`, tagged `<firmware version>.<build number>` and `latest`.
 
 #### Step 5: Install onto a Physical Card
 
