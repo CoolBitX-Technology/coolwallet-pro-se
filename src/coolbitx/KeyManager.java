@@ -1,5 +1,6 @@
 package coolbitx;
 
+import javacard.framework.ISO7816;
 import javacard.framework.ISOException;
 
 /**
@@ -42,6 +43,11 @@ public class KeyManager {
 	}
 
 	public static void setSeed(byte[] buf, short offset, short length) {
+		// seed(64B), or seed(64B) || Cardano master key(96B).
+		if (length != Common.LENGTH_SEED && length != (short) (Common.LENGTH_SEED
+				+ Common.LENGTH_BIP32ED25519KEY)) {
+			ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
+		}
 		Bip32.setSeed(buf, offset, Common.LENGTH_SEED);
 		if (length > Common.LENGTH_SEED) {
 			Bip32Ed25519.setMasterKey(buf,

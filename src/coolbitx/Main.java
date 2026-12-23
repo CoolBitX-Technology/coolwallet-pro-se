@@ -302,11 +302,6 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					// decrypt seed
 					dataLength = decryptWithOneTimeKey(buf, dataOffset, dataLength, destBuf,
 							destOffset);
-					// seed(64B), or seed(64B) || Cardano master key(96B).
-					if (dataLength != Common.LENGTH_SEED && dataLength != (short) (Common.LENGTH_SEED
-							+ Common.LENGTH_BIP32ED25519KEY)) {
-						ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
-					}
 
 					KeyManager.setSeed(destBuf, destOffset, dataLength);
 					CardInfo.setWalletStatus(Common.WALLET_CREATED);
