@@ -786,6 +786,18 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 		if (buf[offset] != (byte) 0x04) {
 			ISOException.throwIt(ErrorMessage.APP_ONE_TIME_KEY_INVALID);
 		}
+		// Run a key agreement now, so a point that is not on the curve is
+		// rejected before the command changes any state (801A sets a new
+		// pairing password, 802C grants the authorization).
+		byte[] work = WorkCenter.getWorkspaceArray(WorkCenter.WORK);
+		short workOffset = WorkCenter.getWorkspaceOffset(Common.LENGTH_PUBLICKEY);
+		try {
+			KeyUtil.sharedSecret(KeyUtil.getPrivKey(Secp256k1.B, Common.OFFSET_ZERO), buf,
+					offset, work, workOffset);
+		} catch (CryptoException e) {
+			ISOException.throwIt(ErrorMessage.APP_ONE_TIME_KEY_INVALID);
+		}
+		WorkCenter.release(WorkCenter.WORK, Common.LENGTH_PUBLICKEY);
 	}
 
 	private static short encryptToAppOneTimeKey(byte[] buf, short offset, short length,
