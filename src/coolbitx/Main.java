@@ -145,6 +145,12 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 			buf = apduBuf;
 		} else if (dataOffset == ISO7816.OFFSET_EXT_CDATA) {
 			buf = longBuf;
+			// The data must fit behind the 7-byte extended header. Checked
+			// against the declared length and again for every block.
+			short capacity = (short) (longBuf.length - ISO7816.OFFSET_EXT_CDATA);
+			if (overallLength < 0 || overallLength > capacity || dataLength > capacity) {
+				ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
+			}
 			Util.arrayFillNonAtomic(longBuf, Common.OFFSET_ZERO, (short) longBuf.length, (byte) 0);
 			// Copy APDU & data length
 			dataOffset = Util.arrayCopyNonAtomic(apduBuf, Common.OFFSET_ZERO, buf,
@@ -155,6 +161,9 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 				short received = 0;
 				do {
 					received = apdu.receiveBytes((short) 0);
+					if (received > (short) (capacity - dataLength)) {
+						ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
+					}
 					Util.arrayCopyNonAtomic(apduBuf, (short) 0, buf,
 							(short) (dataOffset + dataLength), received);
 					dataLength += received;
