@@ -39,6 +39,11 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 	private byte[] appOneTimeKey;
 	private static final short ONE_TIME_KEY_READY = Common.LENGTH_PRIVATEKEY;
 	private static final short LENGTH_CHALLENGE = 16;
+	// AES-CBC ciphertext lengths (PKCS#5 padding) of the register data (99B),
+	// of a seed (64B) and of a seed with the Cardano master key (160B).
+	private static final short LENGTH_REGISTER_CIPHER = 112;
+	private static final short LENGTH_SEED_CIPHER = 80;
+	private static final short LENGTH_SEED_CIPHER_MAX = 176;
 	// Version of what is signed over the one-time public key, and of who
 	// signs it. 1: KEY_SE_TRANS signs label || cardId || challenge || key.
 	private static final byte ONE_TIME_KEY_TYPE = 1;
@@ -195,25 +200,43 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 							KeyUtil.getPubKey(UniqueImplement.DFUPubKey, Common.OFFSET_ZERO));
 					FlowCounter.checkValue((short) 2);
 					break;
-				case (byte) 0x10:// register
+				case (byte) 0x10: {// register
 					// Only the encrypted form (P1=1) is accepted.
 					if (buf[(short) (ISO7816.OFFSET_P1)] != 1) {
 						ISOException.throwIt(ErrorMessage.REGISTER_PLAINTEXT_REJECTED);
 					}
-					dataLength = decryptWithOneTimeKey(buf, dataOffset, dataLength, buf,
-							dataOffset);
-					if (dataLength != 99) {
+					// Checked before decrypting: the plaintext goes to a
+					// workspace buffer of this size.
+					if (dataLength != (short) (Common.LENGTH_PUBLICKEY + Common.LENGTH_MAC
+							+ LENGTH_REGISTER_CIPHER)) {
 						ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
 					}
-					if (DeviceManager.isFreezed()) {
-						ISOException.throwIt(ISO7816.SW_CONDITIONS_NOT_SATISFIED);
+					// Decrypt into the RAM workspace and zero it on every exit.
+					byte[] registerData = WorkCenter.getWorkspaceArray(WorkCenter.WORK);
+					short registerDataOffset =
+							WorkCenter.getWorkspaceOffset(LENGTH_REGISTER_CIPHER);
+					try {
+						dataLength = decryptWithOneTimeKey(buf, dataOffset, dataLength,
+								registerData, registerDataOffset);
+						if (dataLength != 99) {
+							ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
+						}
+						if (DeviceManager.isFreezed()) {
+							ISOException.throwIt(ISO7816.SW_CONDITIONS_NOT_SATISFIED);
+						}
+						if (DeviceManager.isFull()) {
+							ISOException.throwIt(ISO7816.SW_FILE_FULL);
+						}
+						DeviceManager.setDevice(registerData, registerDataOffset, destBuf,
+								destOffset);
+					} finally {
+						Util.arrayFillNonAtomic(registerData, registerDataOffset,
+								LENGTH_REGISTER_CIPHER, (byte) 0);
 					}
-					if (DeviceManager.isFull()) {
-						ISOException.throwIt(ISO7816.SW_FILE_FULL);
-					}
-					DeviceManager.setDevice(buf, dataOffset, destBuf, destOffset);
+					WorkCenter.release(WorkCenter.WORK, LENGTH_REGISTER_CIPHER);
 					resultLength = Common.LENGTH_APP_ID;
 					break;
+				}
 				case (byte) 0x14:// changePairingStatus
 					Check.verifyCommand(buf, (short) 0, dataOffset, dataLength);
 					dataLength -= 92;
@@ -295,17 +318,33 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					KeyManager.setSeed(buf, dataOffset, dataLength);
 					CardInfo.setWalletStatus(Common.WALLET_CREATED);
 					break;
-				case (byte) 0x2A:// setSeed
+				case (byte) 0x2A: {// setSeed
 					CardInfo.checkWalletStatusNotEqual(Common.WALLET_CREATED);
 					Check.verifyCommand(buf, (short) 0, dataOffset, dataLength);
 					dataLength -= 92;
-					// decrypt seed
-					dataLength = decryptWithOneTimeKey(buf, dataOffset, dataLength, destBuf,
-							destOffset);
-
-					KeyManager.setSeed(destBuf, destOffset, dataLength);
+					// Checked before decrypting: the plaintext goes to a
+					// workspace buffer of the larger size.
+					short seedCipherLength =
+							(short) (dataLength - Common.LENGTH_PUBLICKEY - Common.LENGTH_MAC);
+					if (seedCipherLength != LENGTH_SEED_CIPHER
+							&& seedCipherLength != LENGTH_SEED_CIPHER_MAX) {
+						ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
+					}
+					// Decrypt into the RAM workspace and zero it on every exit.
+					byte[] seedData = WorkCenter.getWorkspaceArray(WorkCenter.WORK);
+					short seedDataOffset = WorkCenter.getWorkspaceOffset(LENGTH_SEED_CIPHER_MAX);
+					try {
+						dataLength = decryptWithOneTimeKey(buf, dataOffset, dataLength, seedData,
+								seedDataOffset);
+						KeyManager.setSeed(seedData, seedDataOffset, dataLength);
+					} finally {
+						Util.arrayFillNonAtomic(seedData, seedDataOffset, LENGTH_SEED_CIPHER_MAX,
+								(byte) 0);
+					}
+					WorkCenter.release(WorkCenter.WORK, LENGTH_SEED_CIPHER_MAX);
 					CardInfo.setWalletStatus(Common.WALLET_CREATED);
 					break;
+				}
 				case (byte) 0x2C:// authGetAccountExtendedKey
 					CardInfo.checkWalletStatusEqual(Common.WALLET_CREATED);
 					// data = app one-time public key(65B) || appId || signature
@@ -761,26 +800,22 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 			ISOException.throwIt(ErrorMessage.ONE_TIME_KEY_NOT_READY);
 		}
 		oneTimeKey[ONE_TIME_KEY_READY] = 0;
-		short resultLength = 0;
 		try {
-			resultLength = EcdhUtil.decrypt(buf, offset, length, destBuf, destOffset,
+			return EcdhUtil.decrypt(buf, offset, length, destBuf, destOffset,
 					KeyUtil.getPrivKey(oneTimeKey, Common.OFFSET_ZERO));
-		} catch (ISOException e) {
+		} finally {
+			// Whatever is thrown, the key does not survive the attempt.
 			clearOneTimeKey();
-			ISOException.throwIt(e.getReason());
-		} catch (CryptoException e) {
-			clearOneTimeKey();
-			CryptoException.throwIt(e.getReason());
 		}
-		clearOneTimeKey();
-		return resultLength;
 	}
 
 	private void clearOneTimeKey() {
 		Util.arrayFillNonAtomic(oneTimeKey, Common.OFFSET_ZERO, (short) oneTimeKey.length,
 				(byte) 0);
-		// KeyUtil's key object still holds the private key: overwrite it.
+		// KeyUtil's key objects still hold the private key and the AES key
+		// derived from it: overwrite both with a constant.
 		KeyUtil.getPrivKey(Secp256k1.B, Common.OFFSET_ZERO);
+		KeyUtil.getAesKey(Secp256k1.B, Common.OFFSET_ZERO);
 	}
 
 	/*
