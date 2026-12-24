@@ -1,3 +1,25 @@
+## [350] - 2026-12-17
+
+- **BREAKING:** every encrypted exchange between the app and the card uses a key that exists for that exchange only, so a recorded exchange cannot be decrypted later with `KEY_SE_TRANS` or the app's pairing key. The SDK must pick the flow by card version (`getVersion` <= 349: old flow, >= 350: new flow). See `docs/ephemeral-key-exchange.md`. (CW-29850)
+  - `Main` add `8058` (getEphemeralKey): takes a 16-byte challenge and returns `type(1) || one-time public key(65) || DER signature`. `KEY_SE_TRANS` signs `SHA-256("CW-EPH-1" || cardId || challenge || public key)`. The key decrypts one `8010` or `802A`: it is erased as soon as a decryption is attempted, whether that succeeds or not. A command rejected before decryption leaves the key in place.
+  - `Main` `8010` (register) and `802A` (setSeed) decrypt with the key from `8058` instead of `KEY_SE_TRANS`.
+  - `Main` `8010` with P1 other than 1 (plaintext register) is rejected with `6952`.
+  - `Main` `801A` (getPairPwd) and `802C` (authGetAccountExtendedKey) take a one-time public key of the app as their signed payload. The replies of `801A` and `8098` (readAccountExtendedKey) are encrypted to it instead of the app's pairing key. Both commands check that the key is a point on the curve before they change anything, and return `6951` if it is not.
+  - `Main` disable `8088` (backup to a backup card). It now returns `6D00`; the CoolSeed backup replaces it.
+  - `ErrorMessage` add `6950` (no one-time key is ready), `6951` (the app's one-time public key is invalid), `6952` (plaintext register rejected).
+- `DeviceManager` `801A` (getPairPwd) no longer uses up EEPROM on every call: `PinCode.update` allocated a new array for its copy of the password each time, and the card has no garbage collection. The array is now reused when the length is unchanged.
+- `DeviceManager` `PinCode.update` writes the PIN and its copy (read by the backup) in one transaction, so a power loss between the two cannot leave the backup with a stale password.
+- `DeviceManager.getPassword` reads the new password back from the workspace offset it was written to, instead of offset 0, and releases the workspace afterwards. No change in behaviour: the offset was always 0.
+- `EcdhUtil.decrypt` rejects a ciphertext that is shorter than one block, longer than 640 bytes or not a multiple of 16 bytes with `6700`, before any key agreement.
+- `Main` rejects an extended APDU whose data does not fit the 3800-byte command buffer (more than 3793 bytes) with `6700`.
+- `KeyManager.setSeed` rejects a seed payload that is neither 64 bytes (seed) nor 160 bytes (seed and Cardano master key) with `6700`, for both `802A` (setSeed, after decryption) and `8022` (setSeed from the MCU, which sends 160 bytes).
+- `Main` `8010` (register) and `802A` (setSeed) decrypt into the RAM workspace and erase it when the command ends. The ciphertext length is checked before the one-time key is used: `8010` must be 197 bytes, and the encrypted part of `802A` 165 or 261 bytes; anything else returns `6700` and leaves the key in place.
+- `Main` the one-time key is erased whatever the decryption throws, and the AES key object that held the derived decryption key is overwritten too.
+- `Main` `806C` (getIndexIdData) and `806A` (updateIndexIdData) reject a count of more than 80 entries (P1) with `6A86`, and `806A` rejects data shorter than the count with `6700`.
+- `Main` `80E0` / `80E2` (Shamir) check the secret length, the share counts and the workspace they need, and return `6700` or `6A86`.
+- `host-sim` no longer saves and replays the register command at startup: pair again after starting the simulator.
+- Remove code that was never called: `RlpDecoder`, `MathUtil.and` / `rotl`, `WorkCenter.checkAPDUEmpty`, `NonceUtil.INDEX_MAX` / `INDEX_MIN`, `ErrorMessage.WORKSPACE_APDU_NOT_EMPTY` (`6F42`), the SHA-512/224 branch of `Sha2`, and the unused rows of `Blake2b.SIGMA`. The CAP load file is about 0.9 KB smaller before the changes above.
+
 ## [349] - 2026-11-27
 
 - No functional change: the same code as 348 with a new version number, for checking that a CAP signed with the new token key installs after the key rotation (CW-29942).

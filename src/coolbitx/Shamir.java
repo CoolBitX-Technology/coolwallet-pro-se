@@ -1,5 +1,7 @@
 package coolbitx;
 
+import javacard.framework.ISO7816;
+import javacard.framework.ISOException;
 import javacard.framework.Util;
 
 public class Shamir {
@@ -110,7 +112,14 @@ public class Shamir {
 	public static short derive(byte[] shares, short sharesOffset,
 			short sharesLength, short requiredShares, byte[] destBuf,
 			short destOffset) {
-		short secretLength = (short) ((sharesLength / requiredShares) - 1);
+		// shares = requiredShares shares of index(1B) || value. The workspace
+		// below holds the indexes, the values and the result.
+		short shareLength = (short) (sharesLength / requiredShares);
+		if ((short) (sharesLength % requiredShares) != 0 || shareLength < 2
+				|| sharesLength > (short) (WorkCenter.LENGTH_WORKSPACE - shareLength)) {
+			ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
+		}
+		short secretLength = (short) (shareLength - 1);
 		byte[] x = WorkCenter.getWorkspaceArray(WorkCenter.WORK);
 		short xOffset = WorkCenter.getWorkspaceOffset(requiredShares);
 		byte[] y = WorkCenter.getWorkspaceArray(WorkCenter.WORK);
@@ -174,6 +183,12 @@ public class Shamir {
 			short totalShares, short requireShares, byte[] destBuf,
 			short destOffset) {
 		short workLength = (short) (((length / padLength) + 1) * padLength);
+		// The workspace below holds the padded secret, the coefficients, and
+		// one padded secret and two bytes per share.
+		short room = (short) (WorkCenter.LENGTH_WORKSPACE - workLength - requireShares);
+		if (room < 0 || totalShares > (short) (room / (short) (workLength + 2))) {
+			ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
+		}
 		byte[] workBuf = WorkCenter.getWorkspaceArray(WorkCenter.WORK);
 		short workOffset = WorkCenter.getWorkspaceOffset(workLength);
 

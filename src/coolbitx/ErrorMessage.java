@@ -24,7 +24,7 @@ package coolbitx;
  * CryptoError (6D0x, 6D2x, 6D4x), so they do not depend on this class.
  *
  * Main.process() maps an uncaught CryptoException to 0x6F00 | reason, so
- * 0x6F01-0x6F0F are taken by CryptoException reasons (RlpDecoder uses 6).
+ * 0x6F01-0x6F0F are taken by CryptoException reasons.
  */
 public class ErrorMessage {
 
@@ -55,6 +55,14 @@ public class ErrorMessage {
 	// ------------ 0x692x BackupController
 	/* Backup data contains an unknown key type. */
 	public static final short BACKUP_UNKNOWN_KEY_TYPE = 0x6920;
+
+	// ------------ 0x695x One-time key exchange (0x693x, 0x694x are reserved)
+	/* No one-time key is ready: call 8058 before the encrypted command. */
+	public static final short ONE_TIME_KEY_NOT_READY = 0x6950;
+	/* The app's one-time public key is not an uncompressed point on the curve. */
+	public static final short APP_ONE_TIME_KEY_INVALID = 0x6951;
+	/* Register (8010) was sent in plaintext (P1 other than 1). */
+	public static final short REGISTER_PLAINTEXT_REJECTED = 0x6952;
 
 	// ================ 0x6A ScriptInterpreter ================
 
@@ -257,8 +265,6 @@ public class ErrorMessage {
 	public static final short WORKSPACE_INVALID = 0x6F40;
 	/* Workspace offset requested before a workspace is assigned. */
 	public static final short WORKSPACE_NOT_ASSIGNED = 0x6F41;
-	/* APDU workspace is not released at the end of a command. */
-	public static final short WORKSPACE_APDU_NOT_EMPTY = 0x6F42;
 
 	// ------------ 0x6F5x Main
 	/* APDU data offset is neither short nor extended format. */

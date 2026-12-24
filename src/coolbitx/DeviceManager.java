@@ -43,10 +43,16 @@ public class DeviceManager {
 			if (len > maxPINSize) {
 				ISOException.throwIt(ErrorMessage.DEVICE_PIN_TOO_LONG);
 			}
+			// Reuse the mirror array: the card has no garbage collection.
+			if (len != password.length) {
+				password = new byte[len];
+			}
+			// Keep the OwnerPIN and its mirror (used by backupData) in sync
+			// across a tear.
+			JCSystem.beginTransaction();
 			super.update(buf, offset, len);
-			password = new byte[len];
-			Util.arrayCopyNonAtomic(buf, offset, password, Common.OFFSET_ZERO,
-					len);
+			Util.arrayCopy(buf, offset, password, Common.OFFSET_ZERO, len);
+			JCSystem.commitTransaction();
 		}
 
 		public byte getTriesRemaining() {
@@ -432,19 +438,15 @@ public class DeviceManager {
 		if ((password[passwordOffset] & 0xF0) == 0) {
 			password[passwordOffset] |= 0xF0;
 		}
-		pinCode.update(password, Common.OFFSET_ZERO, Common.LENGTH_PASSWORD);
-		Util.arrayCopyNonAtomic(password, Common.OFFSET_ZERO, destBuf,
+		pinCode.update(password, passwordOffset, Common.LENGTH_PASSWORD);
+		Util.arrayCopyNonAtomic(password, passwordOffset, destBuf,
 				destOffset, Common.LENGTH_PASSWORD);
+		WorkCenter.release(WorkCenter.WORK, Common.LENGTH_PASSWORD);
 		return Common.LENGTH_PASSWORD;
 	}
 
 	public static void setPassword(byte[] buf, short offset) {
 		pinCode.update(buf, offset, Common.LENGTH_PASSWORD);
-	}
-
-	public static void getAppPublicKeyAsByteArray(byte[] destBuf,
-			short destOffset) {
-		getCurrentDevice().getPublicKey(destBuf, destOffset);
 	}
 
 	public static ECPublicKey getAppPublicKey() {
