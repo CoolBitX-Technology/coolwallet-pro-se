@@ -39,9 +39,9 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 	private byte[] appOneTimeKey;
 	private static final short ONE_TIME_KEY_READY = Common.LENGTH_PRIVATEKEY;
 	private static final short LENGTH_CHALLENGE = 16;
-	private static final short LENGTH_WORKSPACE = 800;
 	// AES-CBC ciphertext lengths (PKCS#5 padding) of the register data (99B),
 	// of a seed (64B) and of a seed with the Cardano master key (160B).
+	private static final short LENGTH_REGISTER_PLAIN = 99;
 	private static final short LENGTH_REGISTER_CIPHER = 112;
 	private static final short LENGTH_SEED_CIPHER = 80;
 	private static final short LENGTH_SEED_CIPHER_MAX = 176;
@@ -219,7 +219,7 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					try {
 						dataLength = decryptWithOneTimeKey(buf, dataOffset, dataLength,
 								registerData, registerDataOffset);
-						if (dataLength != 99) {
+						if (dataLength != LENGTH_REGISTER_PLAIN) {
 							ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
 						}
 						if (DeviceManager.isFreezed()) {
@@ -428,51 +428,9 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 							Common.LENGTH_NONCE);
 					resultLength = Common.LENGTH_NONCE;
 					break;
-				case (byte) 0x58: {// getEphemeralKey
-					// data = challenge(16B)
-					// return = type(1B) || one-time public key(65B) || DER signature
-					if (dataLength != LENGTH_CHALLENGE) {
-						ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
-					}
-					// The card id is read through the APDU buffer, which may be
-					// where the challenge is, so keep a copy.
-					byte[] work = WorkCenter.getWorkspaceArray(WorkCenter.WORK);
-					short challengeOffset = WorkCenter.getWorkspaceOffset(
-							(short) (LENGTH_CHALLENGE + Common.LENGTH_SHA256));
-					short digestOffset = (short) (challengeOffset + LENGTH_CHALLENGE);
-					Util.arrayCopyNonAtomic(buf, dataOffset, work, challengeOffset,
-							LENGTH_CHALLENGE);
-
-					// A new key replaces the previous one.
-					oneTimeKey[ONE_TIME_KEY_READY] = 0;
-					do {
-						NonceUtil.randomNonce(oneTimeKey, Common.OFFSET_ZERO,
-								Common.LENGTH_PRIVATEKEY);
-					} while (!Secp256k1.isWithinCurveOrder(oneTimeKey, Common.OFFSET_ZERO));
-
-					destBuf[destOffset] = ONE_TIME_KEY_TYPE;
-					short publicKeyOffset = (short) (destOffset + 1);
-					KeyUtil.sharedSecret(KeyUtil.getPrivKey(oneTimeKey, Common.OFFSET_ZERO),
-							Secp256k1.G, Common.OFFSET_ZERO, destBuf, publicKeyOffset);
-
-					byte[] cardId = APDU.getCurrentAPDUBuffer();
-					short cardIdLength = storeInterface.getCardId(cardId, Common.OFFSET_ZERO);
-					ShaUtil.m_sha_256.update(oneTimeKeyLabel, Common.OFFSET_ZERO,
-							(short) oneTimeKeyLabel.length);
-					ShaUtil.m_sha_256.update(cardId, Common.OFFSET_ZERO, cardIdLength);
-					ShaUtil.m_sha_256.update(work, challengeOffset, LENGTH_CHALLENGE);
-					ShaUtil.m_sha_256.doFinal(destBuf, publicKeyOffset, Common.LENGTH_PUBLICKEY,
-							work, digestOffset);
-
-					short signatureOffset = (short) (publicKeyOffset + Common.LENGTH_PUBLICKEY);
-					resultLength = SignUtil.sign(work, digestOffset, Common.LENGTH_SHA256,
-							KeyStore.getPrivKey(KeyStore.KEY_SE_TRANS), destBuf, signatureOffset);
-					resultLength += (short) (1 + Common.LENGTH_PUBLICKEY);
-					WorkCenter.release(WorkCenter.WORK,
-							(short) (LENGTH_CHALLENGE + Common.LENGTH_SHA256));
-					oneTimeKey[ONE_TIME_KEY_READY] = 1;
+				case (byte) 0x58:// getEphemeralKey
+					resultLength = issueOneTimeKey(buf, dataOffset, dataLength, destOffset);
 					break;
-				}
 				case (byte) 0x56:// reset
 					KeyManager.clearKey();
 					DeviceManager.reset();
@@ -764,19 +722,13 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					short secretLength = Util.getShort(buf, dataOffset);
 					short requireShares = (short) (buf[ISO7816.OFFSET_P1] & 0x00ff);
 					short totalShares = (short) (buf[ISO7816.OFFSET_P2] & 0x00ff);
-					// The secret must be inside the received data, and the split
-					// must fit the 800-byte workspace: the padded secret, one
-					// padded secret per share and the per-byte share buffers.
+					// The secret must be inside the received data. Shamir checks
+					// that the split fits its workspace.
 					if (secretLength < 0 || secretLength > (short) (dataLength - 2)) {
 						ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
 					}
 					if (requireShares < 1 || requireShares > totalShares) {
 						ISOException.throwIt(ISO7816.SW_INCORRECT_P1P2);
-					}
-					short paddedLength = (short) (((short) (secretLength / 16) + 1) * 16);
-					short room = (short) (LENGTH_WORKSPACE - paddedLength - requireShares);
-					if (room < 0 || totalShares > (short) (room / (short) (paddedLength + 2))) {
-						ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
 					}
 					resultLength = Shamir.separate(buf, (short) (dataOffset + 2), secretLength,
 							totalShares, requireShares, destBuf, destOffset);
@@ -787,13 +739,7 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					if (requireShares < 1) {
 						ISOException.throwIt(ISO7816.SW_INCORRECT_P1P2);
 					}
-					// data = requireShares shares of index(1B) || value, and the
-					// working copies must fit the 800-byte workspace.
-					short shareLength = (short) (dataLength / requireShares);
-					if ((short) (dataLength % requireShares) != 0 || shareLength < 2
-							|| dataLength > (short) (LENGTH_WORKSPACE - shareLength)) {
-						ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
-					}
+					// Shamir checks the share length and its workspace.
 					resultLength = Shamir.derive(buf, dataOffset, dataLength, requireShares,
 							destBuf, destOffset);
 					break;
@@ -811,6 +757,58 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 		apdu.setOutgoing();
 		apdu.setOutgoingLength(resultLength);
 		apdu.sendBytesLong(destBuf, destOffset, resultLength);
+	}
+
+	/*
+	 * 8058: makes a new one-time key and returns its public key, signed with
+	 * KEY_SE_TRANS. The key lives in RAM until decryptWithOneTimeKey uses it,
+	 * the next 8058 replaces it, or the applet is deselected.
+	 */
+	private short issueOneTimeKey(byte[] buf, short dataOffset, short dataLength,
+			short destOffset) {
+		// data = challenge(16B)
+		// return = type(1B) || one-time public key(65B) || DER signature
+		if (dataLength != LENGTH_CHALLENGE) {
+			ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
+		}
+		// The card id is read through the APDU buffer, which may be
+		// where the challenge is, so keep a copy.
+		byte[] work = WorkCenter.getWorkspaceArray(WorkCenter.WORK);
+		short challengeOffset = WorkCenter.getWorkspaceOffset(
+				(short) (LENGTH_CHALLENGE + Common.LENGTH_SHA256));
+		short digestOffset = (short) (challengeOffset + LENGTH_CHALLENGE);
+		Util.arrayCopyNonAtomic(buf, dataOffset, work, challengeOffset,
+				LENGTH_CHALLENGE);
+
+		// A new key replaces the previous one.
+		oneTimeKey[ONE_TIME_KEY_READY] = 0;
+		do {
+			NonceUtil.randomNonce(oneTimeKey, Common.OFFSET_ZERO,
+					Common.LENGTH_PRIVATEKEY);
+		} while (!Secp256k1.isWithinCurveOrder(oneTimeKey, Common.OFFSET_ZERO));
+
+		destBuf[destOffset] = ONE_TIME_KEY_TYPE;
+		short publicKeyOffset = (short) (destOffset + 1);
+		KeyUtil.sharedSecret(KeyUtil.getPrivKey(oneTimeKey, Common.OFFSET_ZERO),
+				Secp256k1.G, Common.OFFSET_ZERO, destBuf, publicKeyOffset);
+
+		byte[] cardId = APDU.getCurrentAPDUBuffer();
+		short cardIdLength = storeInterface.getCardId(cardId, Common.OFFSET_ZERO);
+		ShaUtil.m_sha_256.update(oneTimeKeyLabel, Common.OFFSET_ZERO,
+				(short) oneTimeKeyLabel.length);
+		ShaUtil.m_sha_256.update(cardId, Common.OFFSET_ZERO, cardIdLength);
+		ShaUtil.m_sha_256.update(work, challengeOffset, LENGTH_CHALLENGE);
+		ShaUtil.m_sha_256.doFinal(destBuf, publicKeyOffset, Common.LENGTH_PUBLICKEY,
+				work, digestOffset);
+
+		short signatureOffset = (short) (publicKeyOffset + Common.LENGTH_PUBLICKEY);
+		short resultLength = SignUtil.sign(work, digestOffset, Common.LENGTH_SHA256,
+				KeyStore.getPrivKey(KeyStore.KEY_SE_TRANS), destBuf, signatureOffset);
+		resultLength += (short) (1 + Common.LENGTH_PUBLICKEY);
+		WorkCenter.release(WorkCenter.WORK,
+				(short) (LENGTH_CHALLENGE + Common.LENGTH_SHA256));
+		oneTimeKey[ONE_TIME_KEY_READY] = 1;
+		return resultLength;
 	}
 
 	/*
@@ -853,7 +851,8 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 		Util.arrayFillNonAtomic(oneTimeKey, Common.OFFSET_ZERO, (short) oneTimeKey.length,
 				(byte) 0);
 		// KeyUtil's key objects still hold the private key and the AES key
-		// derived from it: overwrite both with a constant.
+		// derived from it: overwrite both with a constant (Secp256k1.B is
+		// used as 32 fixed bytes, not as a curve parameter).
 		KeyUtil.getPrivKey(Secp256k1.B, Common.OFFSET_ZERO);
 		KeyUtil.getAesKey(Secp256k1.B, Common.OFFSET_ZERO);
 	}
@@ -872,7 +871,9 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 		}
 		// Run a key agreement now, so a point that is not on the curve is
 		// rejected before the command changes any state (801A sets a new
-		// pairing password, 802C grants the authorization).
+		// pairing password, 802C grants the authorization). The private key
+		// does not matter and the result is not used: Secp256k1.B is only a
+		// constant that is a valid scalar.
 		byte[] work = WorkCenter.getWorkspaceArray(WorkCenter.WORK);
 		short workOffset = WorkCenter.getWorkspaceOffset(Common.LENGTH_PUBLICKEY);
 		try {

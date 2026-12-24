@@ -449,11 +449,6 @@ public class DeviceManager {
 		pinCode.update(buf, offset, Common.LENGTH_PASSWORD);
 	}
 
-	public static void getAppPublicKeyAsByteArray(byte[] destBuf,
-			short destOffset) {
-		getCurrentDevice().getPublicKey(destBuf, destOffset);
-	}
-
 	public static ECPublicKey getAppPublicKey() {
 		byte[] appPublicKey = WorkCenter.getWorkspaceArray(WorkCenter.WORK);
 		short appPublicKeyOffset = WorkCenter
