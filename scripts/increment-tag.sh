@@ -1,26 +1,35 @@
 #!/bin/bash
+# Prints the next tag for an image: <tag>.<n>, where n is one more than the
+# highest <tag>.<n> in the registry, or 0 when there is none.
+#
+# Usage: increment-tag.sh <image url> <image> <tag>
+#
+# Fails without printing a tag when the registry cannot be queried, so that a
+# failed query is never taken for "no tag yet".
+
+set -euo pipefail
+
+if [ $# -ne 3 ] || [ -z "$1" ] || [ -z "$2" ] || [ -z "$3" ]; then
+    echo "Usage: increment-tag.sh <image url> <image> <tag>" >&2
+    exit 1
+fi
 
 imageUrl=$1
 image=$2
 tag=$3
 
-# Query existing tags
-tags=$(gcloud container images list-tags ${imageUrl}/${image} --format='value(tags)' | sed 's/,latest//')
+# Query existing tags (one image per line, its tags separated by commas)
+tags=$(gcloud container images list-tags "${imageUrl}/${image}" --format='value(tags)')
 
-# Find latest tag matching pattern
-latest_tag=$(echo "$tags" | grep -oE "${tag}\.[0-9]+$" | sort -V | tail -n 1)
+# Highest <n> among the tags that are exactly <tag>.<n>
+latest_minor=$(echo "$tags" | tr ',;' '\n\n' | sed -n "s/^${tag}\.\([0-9][0-9]*\)\$/\1/p" | sort -n | tail -n 1)
 
-# Check if latest_tag exists
-if [ -z "$latest_tag" ]; then
-    # If the latest tag doesn't exist, set the new tag to the initial version (e.g., 336.0)
+if [ -z "$latest_minor" ]; then
+    # No tag for this version yet: start at <tag>.0 (e.g. 336.0)
     new_tag="${tag}.0"
 else
-    # If the latest tag exists, parse the minor-version and increment it
-    IFS='.' read -r major minor <<< "$latest_tag"
-    next_minor=$((minor + 1))
-    new_tag="${tag}.${next_minor}"
+    new_tag="${tag}.$((latest_minor + 1))"
 fi
 
-
 # Return new tag
-echo ${new_tag}
+echo "${new_tag}"
