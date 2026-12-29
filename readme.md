@@ -218,6 +218,8 @@ chmod +x scripts/run-web-server.sh
 scripts/run-web-server.sh
 ```
 
+The simulator builds from what is in version control only: the jars in `lib/` (jcardsim, which contains the JavaCard API, and BouncyCastle) and the stand-ins for the NXP JCOPx classes in `host-sim/`. It does not need `local_lib/`, so it can be built on a machine or CI runner that has no NXP libraries. Step 1 is only needed for building CAP files.
+
 This service allows you to send APDUs via HTTP POST to `http://localhost:9527/apdu`.
 Example:
 ```bash
@@ -236,6 +238,18 @@ Produces two CAP packages:
 - SIO applet: `coolbitx.sio` (AID `BackupApplet`) → `bin/coolbitx/sio/javacard/sio.cap`
 
 > **Note:** `scripts/build.sh` (also run by `scripts/run-web-server.sh`) wipes `bin/`, including the CAP files. Re-run `scripts/cap-build.sh` before installing if you have built or started the simulator since. The install scripts abort before touching the card if the CAP is missing.
+
+#### Simulator Docker image
+
+The simulator is also published as a Docker image, for tests that need a card without hardware (e.g. the coolwallet-sdk CI):
+
+```bash
+git submodule update --init
+docker build -t jcvm .
+docker run -d -p 9527:9527 jcvm
+```
+
+The image contains the compiled applet, the simulator and the two jars in `lib/`; `.dockerignore` keeps `local_lib/` out of the build. `.github/workflows/build_and_push.yml` builds it when a pull request that changes `src/` is merged into `main` and pushes it as `coolwallet/jcvm`, tagged `<firmware version>.<build number>` and `latest`.
 
 #### Step 5: Install onto a Physical Card
 
