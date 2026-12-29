@@ -1,18 +1,22 @@
 #!/bin/bash
 # Simple build script for the JavaCard project
 #
-# Usage: build.sh [--sim]
+# Usage: build.sh [--sim [--no-debug]]
 #   --sim  Build for the host simulator. Needs only what is in version control
 #          (lib/ and host-sim/): the JavaCard API comes from the jcardsim jar
 #          and the NXP JCOPx classes from the stand-ins in host-sim/, so no
 #          local_lib/ is required. Without --sim the build uses the NXP
 #          libraries in local_lib/, which is what a CAP must be built from.
+#   --no-debug  With --sim: compile the applet without debug information
+#          (line numbers, local variable names). Used for the Docker image.
 
 set -e
 
 SIM_MODE=false
+SIM_DEBUG="-g"
 for arg in "$@"; do
   [ "$arg" = "--sim" ] && SIM_MODE=true
+  [ "$arg" = "--no-debug" ] && SIM_DEBUG="-g:none"
 done
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -116,7 +120,7 @@ if [ -n "$ECJ_JAR" ]; then
   echo "  (using ECJ: $ECJ_JAR)"
   if [ "$SIM_MODE" = true ]; then
     echo "       (sim mode: -bootclasspath skipped)"
-    "$JAVA8" -jar "$ECJ_JAR" -cp "$CLASSPATH" -source 1.5 -target 1.5 -g -nowarn \
+    "$JAVA8" -jar "$ECJ_JAR" -cp "$CLASSPATH" -source 1.5 -target 1.5 $SIM_DEBUG -nowarn \
       -d "$BIN_DIR" $SRC_FILES
   else
     "$JAVA8" -jar "$ECJ_JAR" -bootclasspath "$API_JAR:$JCOPX_JAR" -source 1.5 -target 1.5 -g -nowarn \
@@ -126,7 +130,7 @@ else
   echo "  (ECJ not found in lib/, falling back to javac)"
   if [ "$SIM_MODE" = true ]; then
     echo "       (sim mode: -bootclasspath skipped)"
-    "$JAVAC" -cp "$CLASSPATH" -source 1.5 -target 1.5 -g -Xlint:-options -d "$BIN_DIR" $SRC_FILES
+    "$JAVAC" -cp "$CLASSPATH" -source 1.5 -target 1.5 $SIM_DEBUG -Xlint:-options -d "$BIN_DIR" $SRC_FILES
   else
     # Use -bootclasspath so the compiler sees JavaCard types as boot classes (not standard rt.jar).
     # This produces cleaner type information that the JavaCard converter can process without errors.

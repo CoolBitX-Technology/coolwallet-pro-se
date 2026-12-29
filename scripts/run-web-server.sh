@@ -1,15 +1,19 @@
 #!/bin/bash
 # Simple runner for SimHttpServer (jCardSim-backed, no real card) on port 9527
 #
-# Usage: run-web-server.sh [--build-only]
+# Usage: run-web-server.sh [--build-only] [--no-debug]
 #   --build-only  Compile the applet and the simulator, then exit without
 #                 starting the server (used by the Dockerfile).
+#   --no-debug    Compile the applet without debug information (used by the
+#                 Dockerfile).
 
 set -e
 
 BUILD_ONLY=false
+BUILD_ARGS="--sim"
 for arg in "$@"; do
   [ "$arg" = "--build-only" ] && BUILD_ONLY=true
+  [ "$arg" = "--no-debug" ] && BUILD_ARGS="$BUILD_ARGS --no-debug"
 done
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -40,7 +44,7 @@ if [ -z "$JCARDSIM_JAR" ] || [ ! -f "$BC_JAR" ]; then
 fi
 
 echo "=== Step 1: Compile sources ==="
-"$PROJECT_ROOT/scripts/build.sh" --sim
+"$PROJECT_ROOT/scripts/build.sh" $BUILD_ARGS
 echo
 
 mkdir -p "$SIM_BIN"

@@ -15,7 +15,7 @@
 FROM --platform=$BUILDPLATFORM eclipse-temurin:17-jdk AS build
 WORKDIR /build
 COPY . .
-RUN ./scripts/run-web-server.sh --build-only
+RUN ./scripts/run-web-server.sh --build-only --no-debug
 
 FROM eclipse-temurin:17-jre
 WORKDIR /app
