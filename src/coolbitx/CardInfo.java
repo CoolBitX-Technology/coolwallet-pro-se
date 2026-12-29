@@ -21,7 +21,8 @@ public class CardInfo {
 	private static final byte balanceLength = (byte) (Common.DISPLAY_NUM * 9);
 	private static byte[] balance;
 
-	private static final short totalIndexIdLength = 240;
+	public static final short LENGTH_INDEX_ID = 240;
+	private static final short totalIndexIdLength = LENGTH_INDEX_ID;
 	private static byte[] indexId;
 
 	private static byte[] stateArray;

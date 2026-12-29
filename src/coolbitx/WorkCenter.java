@@ -19,13 +19,15 @@ public class WorkCenter {
 	public static final byte NOT_ASSIGN = -1;
 	public static final byte WORK = 0;
 	public static final byte WORK1 = 1;
+	// Size of each workspace.
+	public static final short LENGTH_WORKSPACE = 800;
 
 	public static void init() {
 		workOffset = JCSystem.makeTransientShortArray((short) 2,
 				JCSystem.CLEAR_ON_DESELECT);
-		workspace0 = JCSystem.makeTransientByteArray((short) 800,
+		workspace0 = JCSystem.makeTransientByteArray(LENGTH_WORKSPACE,
 				JCSystem.CLEAR_ON_DESELECT);
-		workspace1 = JCSystem.makeTransientByteArray((short) 800,
+		workspace1 = JCSystem.makeTransientByteArray(LENGTH_WORKSPACE,
 				JCSystem.CLEAR_ON_DESELECT);
 		reset();
 	}
@@ -70,12 +72,6 @@ public class WorkCenter {
 
 	public static void release(short index, short length) {
 		workOffset[(short) (index)] -= length;
-	}
-
-	public static void checkAPDUEmpty() {
-		if (workOffset[0] > 0) {
-			ISOException.throwIt(ErrorMessage.WORKSPACE_APDU_NOT_EMPTY);
-		}
 	}
 
 }

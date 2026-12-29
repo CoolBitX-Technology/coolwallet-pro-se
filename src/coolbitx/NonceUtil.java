@@ -19,11 +19,6 @@ public final class NonceUtil {
 	public static byte[] PWD_MIN = { (byte) 0x00, (byte) 0x01, (byte) 0x86,
 			(byte) 0xA0 }; // 100000
 
-	public static byte[] INDEX_MAX = { (byte) 0x7f, (byte) 0xff, (byte) 0xff,
-			(byte) 0xff };
-	public static byte[] INDEX_MIN = { (byte) 0x00, (byte) 0x00, (byte) 0x00,
-			(byte) 0x00 };
-
 	public static void init() {
 		random = RandomData.getInstance(RandomData.ALG_TRNG);
 	}

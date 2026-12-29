@@ -124,14 +124,6 @@ public class MathUtil {
 		}
 	}
 
-	static void and(byte[] buf, short offset, short length, byte[] secondBuf,
-			short secondOffset, byte[] destBuf, short destOffset) {
-		for (short j = 0; j < length; j++) {
-			destBuf[(short) (destOffset++)] = (byte) (buf[(short) (offset++)] & secondBuf[(short) (secondOffset++)]);
-		}
-
-	}
-
 	public static void shiftRight(byte[] buf, short offset, short length,
 			byte shiftLength, byte[] destBuf, short destOffset) {
 
@@ -167,13 +159,6 @@ public class MathUtil {
 				(short) (workOffset + shiftByte + 1), destBuf, destOffset,
 				length);
 		WorkCenter.release(WorkCenter.WORK, workLength);
-	}
-
-	public static void rotl(byte[] buf, short off, short len, short shiftBit) {
-		final short lenBits = (short) (32 * len);
-		shiftBit = (short) ((short) (shiftBit + lenBits) % lenBits);
-		// we don't care if we pass 0 or lenBits, rotr will adjust
-		rotr(buf, off, len, (short) (lenBits - shiftBit));
 	}
 
 	public static void rotrInt(byte[] buf, short off, short rot) {

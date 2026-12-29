@@ -29,7 +29,6 @@ public class SimHttpServer {
     public static void main(String[] args) throws IOException {
         Security.addProvider(new BouncyCastleProvider()); // 強制加入 BC
         initSimulator();
-        McuLayer.setupStorage(simulator);
 
         int port = 9527;
         HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);

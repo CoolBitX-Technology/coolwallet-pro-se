@@ -1,10 +1,5 @@
 import com.licel.jcardsim.base.Simulator;
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.util.Properties;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -16,22 +11,14 @@ import java.util.regex.Pattern;
  *     INS 0xA6 (getTransaction) — extend data to 256 zero bytes (Case 3 Extended APDU body)
  *
  *   Post-processing (on 9000 response):
- *     INS 0x10 P1=1 (register)  — save request body to env for startup replay
- *     INS 0x56 (reset)           — clear env file
  *     INS 0x46 (prepareTx)       — auto-authorize by immediately sending INS 0x38
  *
- *   Startup (setupStorage):
- *     If env has a saved register, replay INS 0x10 P1=1 to restore pairing state.
- *
- * Env file: coolwallet-pro-se.env  (Java Properties format)
- *   register = <hex of encrypted APDU body sent for INS 0x10 P1=1>
+ * The pairing is not kept across restarts: a register body is encrypted to a
+ * one-time key from INS 0x58, so it cannot be replayed. Register again after
+ * starting the simulator.
  */
 public class McuLayer {
 
-    public static final String ENV_FILE = "coolwallet-pro-se.env";
-
-    private static final int INS_REGISTER   = 0x10;
-    private static final int INS_RESET      = 0x56;
     private static final int INS_GET_TX     = 0xA6;
     private static final int INS_PREPARE_TX = 0x46;
     private static final int INS_AUTHORIZE  = 0x38;
@@ -56,7 +43,7 @@ public class McuLayer {
      * Applies MCU post-processing after a successful (9000) response.
      *
      * @param ins         instruction byte of the command that was sent
-     * @param p1          P1 byte (used to distinguish register vs restore)
+     * @param p1          P1 byte
      * @param requestData hex data field of the original APDU request
      * @param responseHex full hex response from the applet including SW
      * @param sim         jcardsim Simulator instance (for auto-authorize)
@@ -65,27 +52,9 @@ public class McuLayer {
             String responseHex, Simulator sim) {
         if (!responseHex.toUpperCase().endsWith("9000")) return;
 
-        switch (ins) {
-            case INS_REGISTER:
-                if (p1 == 1) {
-                    handleRegister(requestData);
-                }
-                break;
-            case INS_RESET:
-                resetEnv();
-                System.out.println("[MCU] Card state reset — env cleared");
-                break;
-            case INS_PREPARE_TX:
-                autoAuthorize(sim);
-                break;
+        if (ins == INS_PREPARE_TX) {
+            autoAuthorize(sim);
         }
-    }
-
-    private static void handleRegister(String requestData) {
-        Properties env = loadEnv();
-        env.setProperty("register", requestData);
-        saveEnv(env);
-        System.out.println("[MCU] Register saved to " + ENV_FILE);
     }
 
     private static void autoAuthorize(Simulator sim) {
@@ -94,39 +63,6 @@ public class McuLayer {
         byte[] result = sim.transmitCommand(authApdu);
         String resp = bytesToHex(result);
         System.out.println("[MCU] Auto-authorize (INS 0x38): " + resp);
-    }
-
-    // ---- Startup restoration ------------------------------------------------
-
-    /**
-     * Called once after the simulator is initialized. If a previous session saved
-     * a register (INS 0x10 P1=1 body), replays it so the pairing state is restored.
-     * The SE_TRANS key is derived deterministically, so the same ECDH-encrypted
-     * APDU body decrypts correctly on every restart.
-     */
-    public static void setupStorage(Simulator sim) {
-        if (!new File(ENV_FILE).exists()) {
-            saveEnv(new Properties());
-            System.out.println("[MCU] Created " + ENV_FILE + " (empty — will be populated after register)");
-        }
-
-        Properties env = loadEnv();
-        String register = env.getProperty("register");
-        if (register == null || register.isEmpty()) {
-            System.out.println("[MCU] No saved state — starting fresh");
-            return;
-        }
-
-        System.out.println("[MCU] Restoring register from " + ENV_FILE + " ...");
-        byte[] apdu = buildApdu(0x80, INS_REGISTER, 1, 0, register);
-        byte[] result = sim.transmitCommand(apdu);
-        String resp = bytesToHex(result);
-        if (resp.toUpperCase().endsWith("9000")) {
-            System.out.println("[MCU] Register restored successfully");
-        } else {
-            System.out.println("[MCU] Register restore failed: " + resp
-                    + " (env may be stale — delete " + ENV_FILE + " to reset)");
-        }
     }
 
     // ---- JSON parsing -------------------------------------------------------
@@ -187,33 +123,6 @@ public class McuLayer {
         apdu[6] = (byte) (data.length & 0xFF);
         System.arraycopy(data, 0, apdu, 7, data.length);
         return apdu;
-    }
-
-    // ---- Env file helpers ---------------------------------------------------
-
-    public static Properties loadEnv() {
-        Properties props = new Properties();
-        File f = new File(ENV_FILE);
-        if (!f.exists()) return props;
-        try (FileInputStream fis = new FileInputStream(f)) {
-            props.load(fis);
-        } catch (IOException e) {
-            System.err.println("[MCU] Failed to load " + ENV_FILE + ": " + e.getMessage());
-        }
-        return props;
-    }
-
-    private static void saveEnv(Properties props) {
-        try (FileOutputStream fos = new FileOutputStream(ENV_FILE)) {
-            props.store(fos, "CoolWallet PRO-SE Simulator State");
-        } catch (IOException e) {
-            System.err.println("[MCU] Failed to save " + ENV_FILE + ": " + e.getMessage());
-        }
-    }
-
-    private static void resetEnv() {
-        File f = new File(ENV_FILE);
-        if (f.exists()) f.delete();
     }
 
     // ---- Hex / byte utilities -----------------------------------------------
