@@ -12,6 +12,11 @@
 			<attribute name="optional" value="true"/>
 		</attributes>
 	</classpathentry>
+	<classpathentry kind="lib" path="local_lib/javacard-libs/gp230.jar">
+		<attributes>
+			<attribute name="optional" value="true"/>
+		</attributes>
+	</classpathentry>
 	<classpathentry kind="lib" path="local_lib/javacard-libs/bcprov-jdk15on-1.70.jar">
 		<attributes>
 			<attribute name="optional" value="true"/>
