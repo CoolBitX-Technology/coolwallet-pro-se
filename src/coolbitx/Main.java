@@ -29,8 +29,6 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 	private byte[] destBuf;
 	public static final short bufferLength = 3800;
 	public static final short destBufLength = 3800;
-	// CoolSeedBackup builds the backup after the response in destBuf
-	private static final short COOLSEED_WORK_OFFSET = 256;
 
 	private byte[] signAesKey;
 
@@ -302,6 +300,7 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 							&& buf[(short) (dataOffset)] != 24) {
 						ISOException.throwIt(ISO7816.SW_WRONG_DATA);
 					}
+					CoolSeedBackup.walletChanged();
 					Bip39.createWallet(buf[(short) (dataOffset)]);
 					CardInfo.setWalletStatus(Common.WALLET_DISPLAY);
 					break;
@@ -327,6 +326,7 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					resultLength = Bip39.getMnemonicIndex(destBuf, destOffset);
 					break;
 				case (byte) 0x22:// setSeed for mcu
+					CoolSeedBackup.walletChanged();
 					KeyManager.setSeed(buf, dataOffset, dataLength);
 					CardInfo.setWalletStatus(Common.WALLET_CREATED);
 					break;
@@ -348,6 +348,7 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					try {
 						dataLength = decryptWithOneTimeKey(buf, dataOffset, dataLength, seedData,
 								seedDataOffset);
+						CoolSeedBackup.walletChanged();
 						KeyManager.setSeed(seedData, seedDataOffset, dataLength);
 					} finally {
 						Util.arrayFillNonAtomic(seedData, seedDataOffset, LENGTH_SEED_CIPHER_MAX,
@@ -548,6 +549,7 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 						}
 						resultLength = EcdhUtil.decryptAES(buf, dataOffset, totalLen, buf,
 								dataOffset, KeyStore.getAESKey(KeyStore.KEY_SE_ENC));
+						CoolSeedBackup.walletChanged();
 						BackupController.recover(buf, dataOffset, resultLength);
 						storeInterface.reset();
 					} else {
@@ -729,15 +731,13 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					break;
 				case (byte) 0xB2:// getCoolSeedSegment
 					resultLength = CoolSeedBackup.getSegment(buf[ISO7816.OFFSET_P1], destBuf,
-							COOLSEED_WORK_OFFSET, destBuf, destOffset);
+							destOffset);
 					break;
 				case (byte) 0xB3:// confirmCoolSeedExport
-					CoolSeedBackup.confirmExport(buf, dataOffset, dataLength, destBuf,
-							COOLSEED_WORK_OFFSET);
+					CoolSeedBackup.confirmExport(buf, dataOffset, dataLength);
 					break;
 				case (byte) 0xB5:// importCoolSeedSegment
-					CoolSeedBackup.importSegment(buf, dataOffset, dataLength, destBuf,
-							COOLSEED_WORK_OFFSET);
+					CoolSeedBackup.importSegment(buf, dataOffset, dataLength);
 					break;
 				case (byte) 0xCA:// Get card id from storage applet
 					resultLength = storeInterface.getCardId(APDU.getCurrentAPDUBuffer(), (short) 0);

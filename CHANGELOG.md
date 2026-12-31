@@ -6,8 +6,11 @@
   - `80B2` P1 = segment number: the segment encrypted for CoolSeed. A segment can be requested again.
   - `80B3`: compare the hash CoolSeed returned with SHA-256(backup ID ‖ data). A match ends the export; a mismatch returns `6945` and keeps it.
   - `84B4` (backend, C-MAC and R-MAC): a new one-time restore public key (65), with an R-MAC. Only without a wallet. It drops the CoolSeed key, so the backend sends `84B0` again after it.
-  - `80B5`: one restore segment encrypted for the restore key. The first 65 bytes must equal the `84B0` key: otherwise `6949`, or `6940` when there is no `84B0` key. The wallet is written after the last segment; a resent segment is ignored, a first segment of another backup starts over, and unknown TLV types are skipped.
+  - `80B5`: one restore segment encrypted for the restore key. The first 65 bytes must equal the `84B0` key: otherwise `6949`, or `6940` when there is no `84B0` key. The wallet is written after the last segment; a segment sent again before that is ignored, a first segment of another backup starts over, and unknown TLV types are skipped.
   - `8056` reset also clears the CoolSeed export and restore state.
+  - The backup is built and decrypted in the RAM workspace, which is erased when the command ends.
+  - An import that was cut off while the wallet was written finishes when any of its segments is sent again. Once the wallet is written, a segment sent again returns `6881`.
+  - `8022`, `8024`, `802A` and the restore from a backup card of earlier firmware drop the export and the import in progress.
   - The state is allocated on the first `84B0` or `84B4`, not at install: creating the applet already takes about 1.2 s, and contactless readers drop an INSTALL that runs past 1.3-1.5 s.
 - `SecureSession` relay the GP secure channel handshake of the Security Domain (SCP02) to the backend: `8050` with an 8-byte host challenge is INITIALIZE UPDATE (`hi` carries a 20-byte appId), `8482` is EXTERNAL AUTHENTICATE. CLA `84` commands are accepted only in a session with C-MAC, and the session is reset on deselect.
   - A CLA `84` command that is answered with an error after its C-MAC was verified ends the session, so the backend opens a new one. Without this the R-MAC of the next response did not verify, in a new session too.

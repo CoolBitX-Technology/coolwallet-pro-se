@@ -2,6 +2,7 @@ package coolbitx;
 
 import javacard.framework.ISO7816;
 import javacard.framework.ISOException;
+import javacard.framework.JCSystem;
 import javacard.framework.Util;
 import javacard.security.ECPrivateKey;
 import javacard.security.ECPublicKey;
@@ -46,6 +47,21 @@ public class CoolSeedBackup {
 	private static final short MAX_SEGMENT_CIPHER =
 			(short) (Common.LENGTH_PUBLICKEY + Common.LENGTH_MAC + 160);
 	private static final short MAX_CARD_NUMBER = 16;
+
+	// The plaintext is only ever in the RAM workspace, and is erased when the
+	// command ends.
+	// Export: backup ID || data || one segment, or backup ID || data || hash
+	private static final short MAX_EXPORT_DATA = (short) (2 * LENGTH_TLV_HEADER
+			+ Bip32.LENGTH_EXTENDKEY + Bip32Ed25519.LENGTH_EXTENDKEY);
+	private static final short MAX_SEGMENT_PLAIN =
+			(short) (LENGTH_SEGMENT_HEADER + MAX_SEGMENT_DATA);
+	private static final short LENGTH_EXPORT_WORK =
+			(short) (LENGTH_BACKUP_ID + MAX_EXPORT_DATA + MAX_SEGMENT_PLAIN);
+	// EcdhUtil.encrypt() keeps its own copy of the segment right after
+	private static final short LENGTH_EXPORT_ERASE =
+			(short) (LENGTH_EXPORT_WORK + MAX_SEGMENT_PLAIN);
+	// Import: one decrypted segment, up to ten AES blocks
+	private static final short LENGTH_IMPORT_WORK = 160;
 
 	// Export: the CoolSeed key the backend verified, then the backup
 	private static byte[] coolSeedKey;
@@ -101,6 +117,14 @@ public class CoolSeedBackup {
 
 	public static void reset() {
 		coolSeedKeySet = false;
+		walletChanged();
+	}
+
+	/**
+	 * Drops the export and the import in progress: both belong to the wallet
+	 * the card had when they started.
+	 */
+	public static void walletChanged() {
 		clearExport();
 		restoreKeyValid = false;
 		clearImport();
@@ -124,11 +148,13 @@ public class CoolSeedBackup {
 			ISOException.throwIt(ErrorMessage.COOLSEED_KEY_INVALID);
 		}
 		allocate();
+		// Dropped before the key changes: a card cut off here has neither
+		coolSeedKeySet = false;
+		clearExport();
+		clearImport();
 		// The card number is checked for its format only.
 		Util.arrayCopy(buf, offset, coolSeedKey, Common.OFFSET_ZERO, Common.LENGTH_PUBLICKEY);
 		coolSeedKeySet = true;
-		clearExport();
-		clearImport();
 	}
 
 	/**
@@ -159,43 +185,51 @@ public class CoolSeedBackup {
 	 * Encrypts segment number of the export for CoolSeed. The data is built
 	 * again on every call, so a segment can be sent again after NFC drops.
 	 */
-	public static short getSegment(byte number, byte[] workBuf, short workOffset,
-			byte[] destBuf, short destOffset) {
+	public static short getSegment(byte number, byte[] destBuf, short destOffset) {
 		checkExportStarted();
-		short dataOffset = (short) (workOffset + LENGTH_BACKUP_ID);
-		short dataLength = buildData(workBuf, dataOffset);
-		byte count = getSegmentCount(dataLength);
-		if (number < 1 || number > count) {
-			clearWork(workBuf, workOffset, (short) (LENGTH_BACKUP_ID + dataLength));
-			ISOException.throwIt(ErrorMessage.COOLSEED_SEGMENT_OUT_OF_RANGE);
-		}
-
-		short segmentOffset = (short) (dataOffset + dataLength);
-		short p = segmentOffset;
-		workBuf[p++] = VERSION;
-		p = Util.arrayCopyNonAtomic(backupId, Common.OFFSET_ZERO, workBuf, p, LENGTH_BACKUP_ID);
-		workBuf[p++] = number;
-		workBuf[p++] = count;
-		short start;
-		short length;
-		if (number == 1) {
-			p = Util.arrayCopyNonAtomic(password, Common.OFFSET_ZERO, workBuf, p,
-					LENGTH_PASSWORD);
-			start = 0;
-			length = dataLength < MAX_FIRST_SEGMENT_DATA ? dataLength : MAX_FIRST_SEGMENT_DATA;
-		} else {
-			start = (short) (MAX_FIRST_SEGMENT_DATA + (number - 2) * MAX_SEGMENT_DATA);
-			length = (short) (dataLength - start);
-			if (length > MAX_SEGMENT_DATA) {
-				length = MAX_SEGMENT_DATA;
+		byte[] workBuf = WorkCenter.getWorkspaceArray(WorkCenter.WORK1);
+		short workOffset = WorkCenter.getWorkspaceOffset(LENGTH_EXPORT_WORK);
+		short resultLength;
+		try {
+			short dataOffset = (short) (workOffset + LENGTH_BACKUP_ID);
+			short dataLength = buildData(workBuf, dataOffset);
+			byte count = getSegmentCount(dataLength);
+			if (number < 1 || number > count) {
+				ISOException.throwIt(ErrorMessage.COOLSEED_SEGMENT_OUT_OF_RANGE);
 			}
-		}
-		p = Util.arrayCopyNonAtomic(workBuf, (short) (dataOffset + start), workBuf, p, length);
 
-		short resultLength = EcdhUtil.encrypt(workBuf, segmentOffset,
-				(short) (p - segmentOffset), coolSeedKey, Common.OFFSET_ZERO, destBuf,
-				destOffset);
-		clearWork(workBuf, workOffset, (short) (p - workOffset));
+			short segmentOffset = (short) (dataOffset + dataLength);
+			short p = segmentOffset;
+			workBuf[p++] = VERSION;
+			p = Util.arrayCopyNonAtomic(backupId, Common.OFFSET_ZERO, workBuf, p,
+					LENGTH_BACKUP_ID);
+			workBuf[p++] = number;
+			workBuf[p++] = count;
+			short start;
+			short length;
+			if (number == 1) {
+				p = Util.arrayCopyNonAtomic(password, Common.OFFSET_ZERO, workBuf, p,
+						LENGTH_PASSWORD);
+				start = 0;
+				length = dataLength < MAX_FIRST_SEGMENT_DATA ? dataLength
+						: MAX_FIRST_SEGMENT_DATA;
+			} else {
+				start = (short) (MAX_FIRST_SEGMENT_DATA + (number - 2) * MAX_SEGMENT_DATA);
+				length = (short) (dataLength - start);
+				if (length > MAX_SEGMENT_DATA) {
+					length = MAX_SEGMENT_DATA;
+				}
+			}
+			p = Util.arrayCopyNonAtomic(workBuf, (short) (dataOffset + start), workBuf, p,
+					length);
+
+			resultLength = EcdhUtil.encrypt(workBuf, segmentOffset,
+					(short) (p - segmentOffset), coolSeedKey, Common.OFFSET_ZERO, destBuf,
+					destOffset);
+		} finally {
+			Util.arrayFillNonAtomic(workBuf, workOffset, LENGTH_EXPORT_ERASE, (byte) 0);
+		}
+		WorkCenter.release(WorkCenter.WORK1, LENGTH_EXPORT_WORK);
 		return resultLength;
 	}
 
@@ -204,22 +238,27 @@ public class CoolSeedBackup {
 	 * SHA-256(backup ID || data). A mismatch keeps the export, so it can be
 	 * written again after CoolSeed is reset.
 	 */
-	public static void confirmExport(byte[] buf, short offset, short length, byte[] workBuf,
-			short workOffset) {
+	public static void confirmExport(byte[] buf, short offset, short length) {
 		checkExportStarted();
 		if (length != Common.LENGTH_SHA256) {
 			ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
 		}
-		Util.arrayCopyNonAtomic(backupId, Common.OFFSET_ZERO, workBuf, workOffset,
-				LENGTH_BACKUP_ID);
-		short hashOffset = (short) (workOffset + LENGTH_BACKUP_ID);
-		hashOffset += buildData(workBuf, hashOffset);
-		ShaUtil.SHA256(workBuf, workOffset, (short) (hashOffset - workOffset), workBuf,
-				hashOffset);
-		byte compare = Util.arrayCompare(buf, offset, workBuf, hashOffset,
-				Common.LENGTH_SHA256);
-		clearWork(workBuf, workOffset,
-				(short) (hashOffset + Common.LENGTH_SHA256 - workOffset));
+		byte[] workBuf = WorkCenter.getWorkspaceArray(WorkCenter.WORK1);
+		short workOffset = WorkCenter.getWorkspaceOffset(LENGTH_EXPORT_WORK);
+		byte compare;
+		try {
+			Util.arrayCopyNonAtomic(backupId, Common.OFFSET_ZERO, workBuf, workOffset,
+					LENGTH_BACKUP_ID);
+			short hashOffset = (short) (workOffset + LENGTH_BACKUP_ID);
+			hashOffset += buildData(workBuf, hashOffset);
+			ShaUtil.SHA256(workBuf, workOffset, (short) (hashOffset - workOffset), workBuf,
+					hashOffset);
+			compare = Util.arrayCompare(buf, offset, workBuf, hashOffset,
+					Common.LENGTH_SHA256);
+		} finally {
+			Util.arrayFillNonAtomic(workBuf, workOffset, LENGTH_EXPORT_WORK, (byte) 0);
+		}
+		WorkCenter.release(WorkCenter.WORK1, LENGTH_EXPORT_WORK);
 		if (compare != 0) {
 			ISOException.throwIt(ErrorMessage.COOLSEED_HASH_MISMATCH);
 		}
@@ -238,6 +277,8 @@ public class CoolSeedBackup {
 	public static short newRestoreKey(byte[] destBuf, short destOffset) {
 		CardInfo.checkWalletStatusNotEqual(Common.WALLET_CREATED);
 		allocate();
+		// Cleared first: a card cut off while the key is generated has none
+		restoreKeyValid = false;
 		coolSeedKeySet = false;
 		clearImport();
 		restoreKeyPair.genKeyPair();
@@ -249,13 +290,14 @@ public class CoolSeedBackup {
 	 * Decrypts and stores one segment. The wallet is written only after the
 	 * last segment of the same backup, so an import cut off midway leaves
 	 * the card without a wallet. A segment sent again is ignored, and a
-	 * first segment of another backup starts over.
+	 * first segment of another backup starts over. Once the wallet is
+	 * written the import is over, and a segment sent again is refused like
+	 * any segment on a card with a wallet.
 	 *
 	 * A segment must be encrypted from the CoolSeed key of 84B0: its first
 	 * 65 bytes are compared with that key.
 	 */
-	public static void importSegment(byte[] buf, short offset, short length, byte[] workBuf,
-			short workOffset) {
+	public static void importSegment(byte[] buf, short offset, short length) {
 		CardInfo.checkWalletStatusNotEqual(Common.WALLET_CREATED);
 		if (!restoreKeyValid) {
 			ISOException.throwIt(ErrorMessage.COOLSEED_RESTORE_KEY_NOT_SET);
@@ -270,10 +312,17 @@ public class CoolSeedBackup {
 				Common.LENGTH_PUBLICKEY) != 0) {
 			ISOException.throwIt(ErrorMessage.COOLSEED_SENDER_INVALID);
 		}
-		short plainLength = EcdhUtil.decrypt(buf, offset, length, workBuf, workOffset,
-				(ECPrivateKey) restoreKeyPair.getPrivate());
-		short error = storeSegment(workBuf, workOffset, plainLength);
-		clearWork(workBuf, workOffset, plainLength);
+		byte[] workBuf = WorkCenter.getWorkspaceArray(WorkCenter.WORK1);
+		short workOffset = WorkCenter.getWorkspaceOffset(LENGTH_IMPORT_WORK);
+		short error;
+		try {
+			short plainLength = EcdhUtil.decrypt(buf, offset, length, workBuf, workOffset,
+					(ECPrivateKey) restoreKeyPair.getPrivate());
+			error = storeSegment(workBuf, workOffset, plainLength);
+		} finally {
+			Util.arrayFillNonAtomic(workBuf, workOffset, LENGTH_IMPORT_WORK, (byte) 0);
+		}
+		WorkCenter.release(WorkCenter.WORK1, LENGTH_IMPORT_WORK);
 		if (error != 0) {
 			ISOException.throwIt(error);
 		}
@@ -292,6 +341,11 @@ public class CoolSeedBackup {
 		boolean sameBackup = importCount != 0 && Util.arrayCompare(buf, (short) (offset + 1),
 				importId, Common.OFFSET_ZERO, LENGTH_BACKUP_ID) == 0;
 		if (sameBackup && number < importNext) {
+			// Every segment is stored but the card has no wallet: it was cut
+			// off while the wallet was written, so write it now
+			if (importNext > importCount) {
+				return finishImport();
+			}
 			return 0;
 		}
 
@@ -314,19 +368,29 @@ public class CoolSeedBackup {
 
 		if (number == 1) {
 			clearImport();
+		}
+		if (dataLength > (short) (MAX_DATA_LENGTH - importLength)) {
+			return ErrorMessage.COOLSEED_SEGMENT_INVALID;
+		}
+		// The data lies past importLength until the transaction counts it, so
+		// a card cut off in between takes the same segment again
+		Util.arrayCopyNonAtomic(buf, dataOffset, importData, importLength, dataLength);
+		JCSystem.beginTransaction();
+		if (number == 1) {
 			Util.arrayCopy(buf, (short) (offset + 1), importId, Common.OFFSET_ZERO,
 					LENGTH_BACKUP_ID);
 			importCount = count;
 		}
-		Util.arrayCopy(buf, dataOffset, importData, importLength, dataLength);
 		importLength += dataLength;
 		importNext = (byte) (number + 1);
+		JCSystem.commitTransaction();
 		if (number == count) {
 			return finishImport();
 		}
 		return 0;
 	}
 
+	// Can run again on the same data after a card was cut off in it
 	private static short finishImport() {
 		short bip32Offset = -1;
 		short bip32Ed25519Offset = -1;
@@ -366,10 +430,15 @@ public class CoolSeedBackup {
 		} else {
 			Bip32Ed25519.clearKey();
 		}
-		// Set last: a card cut off before this has no wallet
+		// In one step: the card has the wallet and the import is over, or
+		// neither and the segment can be sent again
+		JCSystem.beginTransaction();
 		CardInfo.setWalletStatus(Common.WALLET_CREATED);
 		restoreKeyValid = false;
 		coolSeedKeySet = false;
+		importCount = 0;
+		importNext = 0;
+		JCSystem.commitTransaction();
 		clearImport();
 		return 0;
 	}
@@ -426,10 +495,5 @@ public class CoolSeedBackup {
 		Util.arrayFillNonAtomic(importData, Common.OFFSET_ZERO, importLength, (byte) 0);
 		importLength = 0;
 		Util.arrayFillNonAtomic(importId, Common.OFFSET_ZERO, LENGTH_BACKUP_ID, (byte) 0);
-	}
-
-	// The work buffer is persistent, so the seed must not stay in it
-	private static void clearWork(byte[] workBuf, short workOffset, short length) {
-		Util.arrayFillNonAtomic(workBuf, workOffset, length, (byte) 0);
 	}
 }
