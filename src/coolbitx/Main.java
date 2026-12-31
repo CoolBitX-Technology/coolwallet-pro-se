@@ -496,10 +496,6 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					for (byte i = 0; i < buf[ISO7816.OFFSET_P1]; i++) {
 						ShaUtil.SHA512(buf, dataOffset, dataLength, destBuf, destOffset);
 					}
-					if (buf[(short) (ISO7816.OFFSET_P2)] != 0) {
-						destOffset = 0;
-						resultLength = (short) (dataOffset + dataLength);
-					}
 					break;
 				case (byte) 0x80:// backupRegisterData
 					// need long buf to store data
