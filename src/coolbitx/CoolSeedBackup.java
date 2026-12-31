@@ -19,7 +19,7 @@ import javacard.security.KeyPair;
  * segment k:     version || backup ID(8B) || k || count || data
  *
  * The public keys come from the backend over the secure channel (see
- * SecureSession). Interface: cool-seed-se docs/backup-card-spec.md.
+ * SecureSession). Interface: se-cool-seed docs/backup-card-spec.md.
  *
  * @author Hank Liu <hankliu@coolbitx.com>
  */

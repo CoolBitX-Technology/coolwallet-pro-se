@@ -1,6 +1,6 @@
 ## [351] - 2026-12-31
 
-- `CoolSeedBackup` back the wallet up to a CoolSeed backup card and restore it from one (CW-29467). The interface follows cool-seed-se `docs/backup-card-spec.md`. The data is a TLV list with `BackupController`'s type numbers (`01` seed, `05` Cardano seed) cut into segments, each encrypted with `EcdhUtil` for the other card. The card number in `84B0` is format-checked and not stored.
+- `CoolSeedBackup` back the wallet up to a CoolSeed backup card and restore it from one (CW-29467). The interface follows se-cool-seed `docs/backup-card-spec.md`. The data is a TLV list with `BackupController`'s type numbers (`01` seed, `05` Cardano seed) cut into segments, each encrypted with `EcdhUtil` for the other card. The card number in `84B0` is format-checked and not stored.
   - `84B0` (backend, C-MAC): CoolSeed public key (65) ‖ card number length (1, 1-16) ‖ card number (ASCII). A malformed key or length returns `6941`. It is the key to export to, and during a restore (after `84B4`) the key every segment must come from. A new key drops the export or import in progress.
   - `80B1` (signed): start an export with the 8-digit BCD password (4 bytes) and a new random backup ID. Needs a wallet.
   - `80B2` P1 = segment number: the segment encrypted for CoolSeed. A segment can be requested again.

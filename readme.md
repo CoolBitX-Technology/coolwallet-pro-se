@@ -273,7 +273,7 @@ The order matters: main is installed into the SSD, so the SSD must exist first, 
 
 **SSD (`ssd-setup.sh`):**
 
-- Creates the SSD with privileges `A0` (Security Domain + Delegated Management) and install parameters `C9 01 45`, then writes keyset `0A` (3DES, SCP02). The key is `SSD_KEY` (default `505152535455565758595A5B5C5D5E5F`, the same test SSD key as cool-seed-se); the ISD key is `GP_KEY` (default `404142434445464748494A4B4C4D4E4F`).
+- Creates the SSD with privileges `A0` (Security Domain + Delegated Management) and install parameters `C9 01 45`, then writes keyset `0A` (3DES, SCP02). The key is `SSD_KEY` (default `505152535455565758595A5B5C5D5E5F`, the same test SSD key as se-cool-seed); the ISD key is `GP_KEY` (default `404142434445464748494A4B4C4D4E4F`).
 - An existing SSD is reused if `SSD_KEY` works on it; the script never overwrites an existing SSD's keys.
 
 **SIO applet (`BackupApplet`):**

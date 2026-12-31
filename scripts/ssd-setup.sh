@@ -13,7 +13,7 @@
 #
 # Environment:
 #   SSD_KEY    key for the SSD keyset (ENC = MAC = DEK), hex, default: the
-#              test SSD key 5051...5F, the same as cool-seed-se's test cards
+#              test SSD key 5051...5F, the same as se-cool-seed's test cards
 #              (kept distinct from the ISD key, so a passing check proves
 #              the SSD key is in use). gp.jar writes 3DES keys, as the card
 #              runs SCP02.
