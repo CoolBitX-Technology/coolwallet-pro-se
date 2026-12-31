@@ -21,7 +21,7 @@ import javacardx.apdu.ExtendedLength;
  */
 public class Main extends Applet implements AppletEvent, ExtendedLength {
 
-	private static final short ver = 350;
+	private static final short ver = 351;
 
 	private static boolean isInit = false;
 
@@ -110,6 +110,10 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 		CardInfo.defaultSettings();
 	}
 
+	public void deselect() {
+		SecureSession.reset();
+	}
+
 	public void process(APDU apdu) {
 		// Good practice: Return 9000 on SELECT
 		if (selectingApplet()) {
@@ -127,7 +131,8 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 			return;
 		}
 		byte[] apduBuf = apdu.getBuffer();
-		if (apduBuf[ISO7816.OFFSET_CLA] != (byte) 0x80) {
+		boolean secureCommand = SecureSession.isSecureCommand(apduBuf);
+		if (!secureCommand && apduBuf[ISO7816.OFFSET_CLA] != (byte) 0x80) {
 			ISOException.throwIt(ISO7816.SW_CLA_NOT_SUPPORTED);
 		}
 		if (!factoryMode) {
@@ -139,6 +144,11 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					ISOException.throwIt(ISO7816.SW_FUNC_NOT_SUPPORTED);
 				}
 			}
+		}
+		CoolSeedBackup.tidy();
+		if (secureCommand) {
+			processSecure(apdu);
+			return;
 		}
 
 		short dataLength = apdu.setIncomingAndReceive();
@@ -291,6 +301,7 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 							&& buf[(short) (dataOffset)] != 24) {
 						ISOException.throwIt(ISO7816.SW_WRONG_DATA);
 					}
+					CoolSeedBackup.walletChanged();
 					Bip39.createWallet(buf[(short) (dataOffset)]);
 					CardInfo.setWalletStatus(Common.WALLET_DISPLAY);
 					break;
@@ -316,6 +327,7 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					resultLength = Bip39.getMnemonicIndex(destBuf, destOffset);
 					break;
 				case (byte) 0x22:// setSeed for mcu
+					CoolSeedBackup.walletChanged();
 					KeyManager.setSeed(buf, dataOffset, dataLength);
 					CardInfo.setWalletStatus(Common.WALLET_CREATED);
 					break;
@@ -337,6 +349,7 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					try {
 						dataLength = decryptWithOneTimeKey(buf, dataOffset, dataLength, seedData,
 								seedDataOffset);
+						CoolSeedBackup.walletChanged();
 						KeyManager.setSeed(seedData, seedDataOffset, dataLength);
 					} finally {
 						Util.arrayFillNonAtomic(seedData, seedDataOffset, LENGTH_SEED_CIPHER_MAX,
@@ -435,6 +448,7 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					KeyManager.clearKey();
 					DeviceManager.reset();
 					ScriptInterpreter.reset();
+					CoolSeedBackup.reset();
 					CardInfo.defaultSettings();
 					break;
 				case (byte) 0x60:// updateBalanceData
@@ -482,10 +496,6 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 				case (byte) 0x70:// delay
 					for (byte i = 0; i < buf[ISO7816.OFFSET_P1]; i++) {
 						ShaUtil.SHA512(buf, dataOffset, dataLength, destBuf, destOffset);
-					}
-					if (buf[(short) (ISO7816.OFFSET_P2)] != 0) {
-						destOffset = 0;
-						resultLength = (short) (dataOffset + dataLength);
 					}
 					break;
 				case (byte) 0x80:// backupRegisterData
@@ -536,6 +546,7 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 						}
 						resultLength = EcdhUtil.decryptAES(buf, dataOffset, totalLen, buf,
 								dataOffset, KeyStore.getAESKey(KeyStore.KEY_SE_ENC));
+						CoolSeedBackup.walletChanged();
 						BackupController.recover(buf, dataOffset, resultLength);
 						storeInterface.reset();
 					} else {
@@ -710,6 +721,21 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					}
 					break;
 				}
+				case (byte) 0xB1:// startCoolSeedExport
+					Check.verifyCommand(buf, (short) 0, dataOffset, dataLength);
+					dataLength -= 92;
+					CoolSeedBackup.startExport(buf, dataOffset, dataLength);
+					break;
+				case (byte) 0xB2:// getCoolSeedSegment
+					resultLength = CoolSeedBackup.getSegment(buf[ISO7816.OFFSET_P1], destBuf,
+							destOffset);
+					break;
+				case (byte) 0xB3:// confirmCoolSeedExport
+					CoolSeedBackup.confirmExport(buf, dataOffset, dataLength);
+					break;
+				case (byte) 0xB5:// importCoolSeedSegment
+					CoolSeedBackup.importSegment(buf, dataOffset, dataLength);
+					break;
 				case (byte) 0xCA:// Get card id from storage applet
 					resultLength = storeInterface.getCardId(APDU.getCurrentAPDUBuffer(), (short) 0);
 					Util.arrayCopyNonAtomic(APDU.getCurrentAPDUBuffer(), (short) 0, destBuf,
@@ -885,6 +911,58 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 		WorkCenter.release(WorkCenter.WORK, Common.LENGTH_PUBLICKEY);
 	}
 
+	// Commands from the backend over the GP secure channel (CLA 84), and the
+	// handshake that opens it
+	private void processSecure(APDU apdu) {
+		byte[] buf = apdu.getBuffer();
+		// Set once the C-MAC of a command is verified, until its response is sent
+		boolean unwrapped = false;
+		try {
+			switch (buf[ISO7816.OFFSET_INS]) {
+				case SecureSession.INS_INITIALIZE_UPDATE:
+					SecureSession.initializeUpdate(apdu);
+					break;
+				case SecureSession.INS_EXTERNAL_AUTHENTICATE:
+					SecureSession.externalAuthenticate(apdu);
+					break;
+				case (byte) 0xB0: {
+					// setCoolSeedKey: the CoolSeed key the backend verified
+					short length = SecureSession.unwrap(apdu);
+					unwrapped = true;
+					CoolSeedBackup.setCoolSeedKey(buf, ISO7816.OFFSET_CDATA, length);
+					unwrapped = false;
+					SecureSession.send(apdu, (short) 0);
+					break;
+				}
+				case (byte) 0xB4: {
+					// getRestoreKey: the R-MAC shows the backend the key is this card's
+					SecureSession.unwrap(apdu);
+					unwrapped = true;
+					SecureSession.requireRMac();
+					short length = CoolSeedBackup.newRestoreKey(buf, Common.OFFSET_ZERO);
+					unwrapped = false;
+					SecureSession.send(apdu, length);
+					break;
+				}
+				default:
+					ISOException.throwIt(ISO7816.SW_INS_NOT_SUPPORTED);
+			}
+		} catch (ISOException e) {
+			// Read first: the JCRE reuses one ISOException instance
+			short reason = e.getReason();
+			if (unwrapped) {
+				SecureSession.abort(buf, reason);
+			}
+			ISOException.throwIt(reason);
+		} catch (Exception e) {
+			if (unwrapped) {
+				SecureSession.abort(buf, ISO7816.SW_UNKNOWN);
+			}
+			// Anything else is reported as 6F00.
+			ISOException.throwIt(ISO7816.SW_UNKNOWN);
+		}
+	}
+
 	public final void uninstall() {
 		// Ed25519.uninit();
 		ScriptInterpreter.uninit();
@@ -904,6 +982,7 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 		CardInfo.uninit();
 		WorkCenter.uninit();
 		FlowCounter.uninit();
+		CoolSeedBackup.uninit();
 		uninit();
 		JCSystem.requestObjectDeletion();
 	}
