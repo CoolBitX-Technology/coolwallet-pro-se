@@ -84,6 +84,26 @@ public class SecureSession {
 		apdu.setOutgoingAndSend(Common.OFFSET_ZERO, length);
 	}
 
+	/**
+	 * Ends the session after a command whose C-MAC was verified is answered
+	 * with an error. The secure channel has taken the command into its R-MAC
+	 * and expects a response for it: without one, the R-MAC of the next
+	 * response is wrong, in a new session too. The backend opens a new
+	 * session after an error.
+	 */
+	public static void abort(byte[] buf, short statusWord) {
+		try {
+			SecureChannel channel = GPSystem.getSecureChannel();
+			if ((channel.getSecurityLevel() & SecureChannel.R_MAC) != 0) {
+				Util.setShort(buf, Common.OFFSET_ZERO, statusWord);
+				channel.wrap(buf, Common.OFFSET_ZERO, (short) 2);
+			}
+			channel.resetSecurity();
+		} catch (Exception e) {
+			// The command's own status word is the one to report
+		}
+	}
+
 	public static void reset() {
 		GPSystem.getSecureChannel().resetSecurity();
 	}

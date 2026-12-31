@@ -918,6 +918,8 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 	// handshake that opens it
 	private void processSecure(APDU apdu) {
 		byte[] buf = apdu.getBuffer();
+		// Set once the C-MAC of a command is verified, until its response is sent
+		boolean unwrapped = false;
 		try {
 			switch (buf[ISO7816.OFFSET_INS]) {
 				case SecureSession.INS_INITIALIZE_UPDATE:
@@ -929,15 +931,19 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 				case (byte) 0xB0: {
 					// setCoolSeedKey: the CoolSeed key the backend verified
 					short length = SecureSession.unwrap(apdu);
+					unwrapped = true;
 					CoolSeedBackup.setCoolSeedKey(buf, ISO7816.OFFSET_CDATA, length);
+					unwrapped = false;
 					SecureSession.send(apdu, (short) 0);
 					break;
 				}
 				case (byte) 0xB4: {
 					// getRestoreKey: the R-MAC shows the backend the key is this card's
 					SecureSession.unwrap(apdu);
+					unwrapped = true;
 					SecureSession.requireRMac();
 					short length = CoolSeedBackup.newRestoreKey(buf, Common.OFFSET_ZERO);
+					unwrapped = false;
 					SecureSession.send(apdu, length);
 					break;
 				}
@@ -945,8 +951,16 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 					ISOException.throwIt(ISO7816.SW_INS_NOT_SUPPORTED);
 			}
 		} catch (ISOException e) {
-			throw e;
+			// Read first: the JCRE reuses one ISOException instance
+			short reason = e.getReason();
+			if (unwrapped) {
+				SecureSession.abort(buf, reason);
+			}
+			ISOException.throwIt(reason);
 		} catch (Exception e) {
+			if (unwrapped) {
+				SecureSession.abort(buf, ISO7816.SW_UNKNOWN);
+			}
 			// Anything else is reported as 6F00.
 			ISOException.throwIt(ISO7816.SW_UNKNOWN);
 		}

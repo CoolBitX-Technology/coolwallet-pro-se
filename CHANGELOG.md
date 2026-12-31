@@ -10,6 +10,7 @@
   - `8056` reset also clears the CoolSeed export and restore state.
   - The state is allocated on the first `84B0` or `84B4`, not at install: creating the applet already takes about 1.2 s, and contactless readers drop an INSTALL that runs past 1.3-1.5 s.
 - `SecureSession` relay the GP secure channel handshake of the Security Domain (SCP02) to the backend: `8050` with an 8-byte host challenge is INITIALIZE UPDATE (`hi` carries a 20-byte appId), `8482` is EXTERNAL AUTHENTICATE. CLA `84` commands are accepted only in a session with C-MAC, and the session is reset on deselect.
+  - A CLA `84` command that is answered with an error after its C-MAC was verified ends the session, so the backend opens a new one. Without this the R-MAC of the next response did not verify, in a new session too.
 - `ErrorMessage` add `6930`-`6931` (secure channel without C-MAC / R-MAC) and `6940`-`6949` (CoolSeed backup errors).
 - Build: compile against the GlobalPlatform API 2.3.0 (`gp230.jar`, `globalplatform.exp`), which `scripts/setup-libs.sh` now extracts. The simulator uses a stub secure channel that never authenticates.
 
