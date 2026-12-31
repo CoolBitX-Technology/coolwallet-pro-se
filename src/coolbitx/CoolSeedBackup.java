@@ -48,8 +48,9 @@ public class CoolSeedBackup {
 			(short) (Common.LENGTH_PUBLICKEY + Common.LENGTH_MAC + 160);
 	private static final short MAX_CARD_NUMBER = 16;
 
-	// The plaintext is only ever in the RAM workspace, and is erased when the
-	// command ends.
+	// What a command builds or decrypts is in the RAM workspace, and is erased
+	// when the command ends. Only the data of an import in progress is kept,
+	// in importData, until the import ends or is dropped.
 	// Export: backup ID || data || one segment, or backup ID || data || hash
 	private static final short MAX_EXPORT_DATA = (short) (2 * LENGTH_TLV_HEADER
 			+ Bip32.LENGTH_EXTENDKEY + Bip32Ed25519.LENGTH_EXTENDKEY);
@@ -485,6 +486,16 @@ public class CoolSeedBackup {
 		Util.arrayFillNonAtomic(password, Common.OFFSET_ZERO, LENGTH_PASSWORD, (byte) 0);
 	}
 
+	/**
+	 * Erases what an import that is over left behind, when the card was cut
+	 * off before it could. Called on every command.
+	 */
+	public static void tidy() {
+		if (importCount == 0 && importLength != 0) {
+			clearImport();
+		}
+	}
+
 	private static void clearImport() {
 		importCount = 0;
 		importNext = 0;
@@ -492,7 +503,13 @@ public class CoolSeedBackup {
 			importLength = 0;
 			return;
 		}
-		Util.arrayFillNonAtomic(importData, Common.OFFSET_ZERO, importLength, (byte) 0);
+		// One segment more than is counted: a segment is copied before it is
+		// counted
+		short length = (short) (importLength + MAX_SEGMENT_DATA);
+		if (length > MAX_DATA_LENGTH) {
+			length = MAX_DATA_LENGTH;
+		}
+		Util.arrayFillNonAtomic(importData, Common.OFFSET_ZERO, length, (byte) 0);
 		importLength = 0;
 		Util.arrayFillNonAtomic(importId, Common.OFFSET_ZERO, LENGTH_BACKUP_ID, (byte) 0);
 	}

@@ -145,6 +145,7 @@ public class Main extends Applet implements AppletEvent, ExtendedLength {
 				}
 			}
 		}
+		CoolSeedBackup.tidy();
 		if (secureCommand) {
 			processSecure(apdu);
 			return;
